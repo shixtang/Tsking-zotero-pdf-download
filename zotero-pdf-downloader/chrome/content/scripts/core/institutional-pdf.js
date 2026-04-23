@@ -138,9 +138,19 @@ var InstPDF_Core = (() => {
     return DEFAULT_PUBLISHERS;
   }
 
+  function normalizeDoi(doi) {
+    if (!doi) return null;
+    var s = String(doi).trim();
+    // Strip common prefixes
+    if (s.indexOf("https://doi.org/") === 0) s = s.substring("https://doi.org/".length);
+    else if (s.indexOf("http://doi.org/") === 0) s = s.substring("http://doi.org/".length);
+    else if (s.indexOf("doi:") === 0) s = s.substring("doi:".length);
+    return s;
+  }
+
   function getDoiPrefix(doi) {
     if (!doi) return null;
-    const m = String(doi).trim().match(/^10\.\d+/);
+    const m = String(doi).trim().match(/\b10\.\d+/);
     return m ? m[0] : null;
   }
 
@@ -426,7 +436,7 @@ var InstPDF_Core = (() => {
 
   // ===== 获取真实 PDF URL =====
   async function resolvePdfUrl(item) {
-    const doi = item.getField("DOI");
+    const doi = normalizeDoi(item.getField("DOI"));
     if (!doi) return { success: false, error: "无 DOI" };
 
     let publisher = identifyPublisher(doi);
@@ -596,7 +606,7 @@ var InstPDF_Core = (() => {
       const enabled = InstPDF_Prefs.getBool("fetchMetadata", true);
       if (!enabled) return;
 
-      const doi = item.getField("DOI");
+      const doi = normalizeDoi(item.getField("DOI"));
       if (!doi) {
         debug("无 DOI，跳过元数据获取");
         return;
@@ -863,7 +873,7 @@ var InstPDF_Core = (() => {
 
   // ===== 单条下载 =====
   async function downloadSingle(item) {
-    const doi = item.getField("DOI");
+    const doi = normalizeDoi(item.getField("DOI"));
     const publisher = identifyPublisher(doi);
 
     // 检查是否处于冷却期
@@ -1048,7 +1058,7 @@ var InstPDF_Core = (() => {
         const currentIndex = index++;
         const item = targets[currentIndex];
         const title = (item.getField("title") || "未知").substring(0, 30);
-        const doi = item.getField("DOI");
+        const doi = normalizeDoi(item.getField("DOI"));
         const publisher = identifyPublisher(doi);
 
         // 根据出版商定制的延迟
@@ -1137,7 +1147,7 @@ var InstPDF_Core = (() => {
 
   function hasElsevierItems(items) {
     return items.some(item => {
-      const doi = item.getField("DOI");
+      const doi = normalizeDoi(item.getField("DOI"));
       return doi && getDoiPrefix(doi) === "10.1016";
     });
   }
@@ -1198,7 +1208,7 @@ var InstPDF_Core = (() => {
 
   // ===== Elsevier XML 下载 =====
   async function downloadElsevierXmlSingle(item) {
-    const doi = item.getField("DOI");
+    const doi = normalizeDoi(item.getField("DOI"));
     if (!doi) return { success: false, item, error: "无 DOI" };
 
     const prefix = getDoiPrefix(doi);
@@ -1273,7 +1283,7 @@ var InstPDF_Core = (() => {
 
   // ===== Elsevier XML → Markdown =====
   async function downloadElsevierXmlToMdSingle(item) {
-    const doi = item.getField("DOI");
+    const doi = normalizeDoi(item.getField("DOI"));
     let xmlContent = null;
 
     // 优先复用已有的 XML 附件，避免重复下载
@@ -1344,7 +1354,7 @@ var InstPDF_Core = (() => {
     if (skipExisting) {
       targets = [];
       for (const item of items) {
-        const doi = item.getField("DOI");
+        const doi = normalizeDoi(item.getField("DOI"));
         const prefix = getDoiPrefix(doi);
         if (prefix === "10.1016") {
           if (!await InstPDF_Utils.hasXML(item)) targets.push(item);
@@ -1373,7 +1383,7 @@ var InstPDF_Core = (() => {
         const currentIndex = index++;
         const item = targets[currentIndex];
         const title = (item.getField("title") || "未知").substring(0, 30);
-        const doi = item.getField("DOI");
+        const doi = normalizeDoi(item.getField("DOI"));
         const prefix = getDoiPrefix(doi);
 
         tracker.update(`[${currentIndex + 1}/${targets.length}] ${title}...`,
@@ -1455,7 +1465,7 @@ var InstPDF_Core = (() => {
     if (skipExisting) {
       targets = [];
       for (const item of items) {
-        const doi = item.getField("DOI");
+        const doi = normalizeDoi(item.getField("DOI"));
         const prefix = getDoiPrefix(doi);
         if (prefix === "10.1016") {
           if (!await InstPDF_Utils.hasMarkdown(item)) targets.push(item);
@@ -1484,7 +1494,7 @@ var InstPDF_Core = (() => {
         const currentIndex = index++;
         const item = targets[currentIndex];
         const title = (item.getField("title") || "未知").substring(0, 30);
-        const doi = item.getField("DOI");
+        const doi = normalizeDoi(item.getField("DOI"));
         const prefix = getDoiPrefix(doi);
 
         tracker.update(`[${currentIndex + 1}/${targets.length}] ${title}...`,
