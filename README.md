@@ -15,6 +15,8 @@ A Zotero 7 plugin for batch-downloading PDFs from institutional databases using 
 - **Publisher auto-detection** — identifies publisher from DOI prefix and uses the appropriate download strategy
 - **Rate limiting & cooldown** — automatic delay and cooldown to avoid IP bans
 - **Elsevier XML support** — download full-text XML or convert to Markdown via the Elsevier API
+- **Generic DOI resolver** — automatically resolves unknown publishers via `doi.org` → article page → PDF extraction. Discovered rules are cached for future use
+- **Manual fallback** — when auto-resolution fails, a prompt allows you to paste the PDF URL directly
 - **External output directory** — optionally save files to `{dir}/pdf/`, `{dir}/xml/`, `{dir}/md/` in addition to importing into Zotero
 - **Metadata retrieval** — fetches title, authors, year, venue, abstract from CrossRef after download
 - **PDF renaming** — renames PDF attachments to `DOI.pdf`
@@ -24,6 +26,7 @@ A Zotero 7 plugin for batch-downloading PDFs from institutional databases using 
 | Publisher | DOI Prefix | Mode |
 |-----------|-----------|------|
 | Springer | 10.1007 | Direct |
+| BMC | 10.1186 | Direct |
 | Wiley | 10.1002 | Direct |
 | Nature | 10.1038 | Parse |
 | ACS | 10.1021 | Direct |
@@ -34,6 +37,7 @@ A Zotero 7 plugin for batch-downloading PDFs from institutional databases using 
 | BKCS | 10.5012 | Direct |
 | PNAS | 10.1073 | Direct |
 | IOP | 10.1088 | Direct |
+| *Generic resolver* | *any other* | Auto-discover |
 
 ### Installation
 
@@ -64,6 +68,7 @@ Open **Edit → Preferences → Tsking PDF Async Download** to configure:
 | Skip existing | Skip items that already have PDF/XML/MD | ✓ |
 | Fetch metadata | Retrieve metadata from CrossRef after download | ✓ |
 | Rename PDF | Rename attachment to `DOI.pdf` | ✓ |
+| Generic resolver | Auto-resolve unknown publishers via doi.org | ✓ |
 | Elsevier API Key | Your Elsevier `X-ELS-APIKey` for XML access | — |
 | Elsevier action | `xml` or `xmlmd` | `xml` |
 | Output directory | External save location (optional) | — |
@@ -93,7 +98,10 @@ Zotero 插件，用于在机构网络环境下批量下载学术论文 PDF，并
 
 - **批量下载**：支持对选中的条目或整个集合进行批量下载
 - **多出版商支持**：自动识别 DOI 前缀，匹配对应的下载策略
+- **未知 DOI 通用解析**：对未收录的出版商，自动通过 doi.org → 文章页面 → 提取 PDF 链接下载，成功后自动记录规则
+- **手动回退**：通用解析失败时，可弹窗手动粘贴 PDF 链接下载
 - **Elsevier 专属**：支持下载 Elsevier 文献的 XML 原文，或转换为 Markdown
+- **外部输出目录**：可设置外部目录，自动分类保存到 `pdf/`、`xml/`、`md/` 子文件夹
 - **元数据补全**：下载后自动从 CrossRef API 获取标题、作者、年份、摘要等元数据
 - **智能重命名**：PDF 附件自动重命名为 `DOI.pdf`
 - **并发控制**：可配置并发数和请求间隔，避免被限流
@@ -126,6 +134,7 @@ Zotero 插件，用于在机构网络环境下批量下载学术论文 PDF，并
 | 出版商 | DOI 前缀 | 模式 |
 |--------|----------|------|
 | Springer | 10.1007 | 直链下载 |
+| BMC | 10.1186 | 直链下载 |
 | Wiley | 10.1002 | 直链下载 |
 | Nature | 10.1038 | 页面解析 |
 | ACS | 10.1021 | 直链下载 |
@@ -136,6 +145,7 @@ Zotero 插件，用于在机构网络环境下批量下载学术论文 PDF，并
 | BKCS | 10.5012 | 直链下载 |
 | PNAS | 10.1073 | 直链下载 |
 | IOP | 10.1088 | 直链下载 |
+| *通用解析* | *其他* | 自动发现 |
 
 ### 设置
 
@@ -158,6 +168,12 @@ Zotero 插件，用于在机构网络环境下批量下载学术论文 PDF，并
 
 - **下载后获取元数据**：自动从 CrossRef 补全标题、作者、摘要等信息
 - **重命名 PDF 附件为 DOI.pdf**：自动重命名下载的文件
+- **启用未知 DOI 通用解析**：对未收录的出版商自动尝试通用解析（默认开启）
+
+#### 外部输出目录（可选）
+
+- **启用外部输出目录**：将下载的文件额外保存到指定目录
+- **输出目录路径**：PDF 保存到 `{目录}/pdf/`，XML 到 `{目录}/xml/`，MD 到 `{目录}/md/`
 
 ### 注意事项
 
