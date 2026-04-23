@@ -76,12 +76,6 @@ var InstPDF_Core = (() => {
       rate: "normal",
       pdfUrl: (doi) => `https://www.pnas.org/doi/pdf/${doi}`
     },
-    "10.1063": {
-      name: "AIP",
-      mode: "direct",
-      rate: "normal",
-      pdfUrl: (doi) => `https://aip.scitation.org/doi/pdf/${doi}`
-    },
     "10.1088": {
       name: "IOP",
       mode: "direct",
