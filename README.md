@@ -33,7 +33,6 @@ A Zotero 7 plugin for batch-downloading PDFs from institutional databases using 
 | Taylor \\u0026 Francis | 10.1080 | Parse |
 | BKCS | 10.5012 | Direct |
 | PNAS | 10.1073 | Direct |
-| AIP | 10.1063 | Direct |
 | IOP | 10.1088 | Direct |
 
 ### Installation
@@ -136,7 +135,6 @@ Zotero 插件，用于在机构网络环境下批量下载学术论文 PDF，并
 | Taylor \\u0026 Francis | 10.1080 | 页面解析 |
 | BKCS | 10.5012 | 直链下载 |
 | PNAS | 10.1073 | 直链下载 |
-| AIP | 10.1063 | 直链下载 |
 | IOP | 10.1088 | 直链下载 |
 
 ### 设置
