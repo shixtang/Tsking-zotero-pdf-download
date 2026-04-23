@@ -907,8 +907,16 @@ var InstPDF_Core = (() => {
         try { tmpFile.remove(false); } catch (e) {}
       }
 
-      // 第一次尝试: 直接下载
-      await Zotero.HTTP.download(resolved.url, tmpFile.path, { timeout: InstPDF_Prefs.getInt("timeout", 30000) });
+      // 第一次尝试: 直接下载（带 User-Agent）
+      const userAgent = InstPDF_Prefs.getString("userAgent",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+      await Zotero.HTTP.download(resolved.url, tmpFile.path, {
+        timeout: InstPDF_Prefs.getInt("timeout", 30000),
+        headers: {
+          "User-Agent": userAgent,
+          "Accept": "application/pdf"
+        }
+      });
 
       if (!tmpFile.exists() || tmpFile.fileSize === 0) {
         return { success: false, item, error: "下载文件为空", source: resolved.source };
