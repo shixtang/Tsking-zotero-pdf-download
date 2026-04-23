@@ -67,6 +67,14 @@
           onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/> 重命名 PDF 附件为 DOI.pdf</html:label>
       </html:div>
 
+      <html:div class="instpdf-checkbox-row">
+        <html:label><html:input type="checkbox" id="instpdf-generic-resolver" checked="checked"
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/> 启用未知 DOI 通用解析</html:label>
+      </html:div>
+      <html:div class="instpdf-desc" style="color: #666; font-size: 11px; margin-left: 20px;">
+        对未收录的出版商，自动通过 doi.org → 文章页面 → 提取 PDF 链接下载。成功后自动记录规则。
+      </html:div>
+
       <html:div class="instpdf-desc" style="color: #b45309; background: #fff7ed; padding: 6px 8px; border-radius: 4px; margin-top: 8px;">
         <html:strong>防封禁提示:</html:strong> 并发过高或间隔过短会导致 IP 被出版商暂时封禁。
         Wiley/ACS/Nature/AAAS 等会自动增加 2.5 倍延迟。触发限流后会自动进入冷却期。

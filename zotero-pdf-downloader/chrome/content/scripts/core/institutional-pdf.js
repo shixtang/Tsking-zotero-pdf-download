@@ -259,13 +259,186 @@ var InstPDF_Core = (() => {
     return null;
   }
 
+  // ===== 未知 DOI 通用解析 =====
+
+  function getDiscoveredPublishers() {
+    try {
+      const json = InstPDF_Prefs.getString("discoveredPublishers", "");
+      if (json) return JSON.parse(json);
+    } catch (e) {}
+    return {};
+  }
+
+  function saveDiscoveredPublishers(data) {
+    try {
+      InstPDF_Prefs.setString("discoveredPublishers", JSON.stringify(data));
+    } catch (e) {
+      debug("保存发现的出版商失败: " + e.message);
+    }
+  }
+
+  async function resolveDoiToArticleUrl(doi) {
+    try {
+      debug(`解析 DOI: ${doi}`);
+      const resp = await Zotero.HTTP.request("GET", `https://doi.org/${doi}`, {
+        timeout: InstPDF_Prefs.getInt("timeout", 30000),
+        responseType: "text",
+        headers: {
+          "Accept": "text/html",
+          "User-Agent": InstPDF_Prefs.getString("userAgent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+        }
+      });
+      if (resp.status === 200 && resp.responseURL) {
+        debug(`DOI 解析到文章页: ${resp.responseURL}`);
+        return resp.responseURL;
+      }
+    } catch (e) {
+      debug(`DOI 解析失败: ${e.message}`);
+    }
+    return null;
+  }
+
+  function learnPublisherPattern(doi, articleUrl, pdfUrl) {
+    const prefix = getDoiPrefix(doi);
+    if (!prefix) return;
+
+    try {
+      const domain = articleUrl.match(/https?:\/\/([^\/]+)/)?.[1] || "";
+      const discovered = getDiscoveredPublishers();
+
+      if (pdfUrl.includes(doi) || pdfUrl.includes(doi.replace(/\//g, "%2F"))) {
+        // direct 模式：URL 中包含 DOI，可以构造模式
+        const pattern = pdfUrl.replace(doi, "{doi}").replace(encodeURIComponent(doi), "{doi}");
+        discovered[prefix] = {
+          mode: "direct",
+          name: domain.split(".")[0] || prefix,
+          pdfUrlPattern: pattern,
+          domain: domain,
+          source: "auto",
+          discoveredAt: new Date().toISOString()
+        };
+        debug(`学习到 direct 模式: ${prefix} -> ${pattern}`);
+      } else {
+        // parse 模式：记录域名，下次解析页面
+        discovered[prefix] = {
+          mode: "parse",
+          name: domain.split(".")[0] || prefix,
+          domain: domain,
+          articleUrlPattern: articleUrl.replace(doi, "{doi}"),
+          source: "auto",
+          discoveredAt: new Date().toISOString()
+        };
+        debug(`学习到 parse 模式: ${prefix} -> ${domain}`);
+      }
+
+      saveDiscoveredPublishers(discovered);
+    } catch (e) {
+      debug(`学习出版商模式失败: ${e.message}`);
+    }
+  }
+
+  async function resolveUnknownPublisherPdfUrl(item, doi) {
+    const genericEnabled = InstPDF_Prefs.getBool("genericResolver", true);
+    if (!genericEnabled) {
+      return { success: false, error: "未知出版商（通用解析已关闭）" };
+    }
+
+    debug(`尝试通用解析: ${doi}`);
+
+    // 1. DOI -> 文章页
+    const articleUrl = await resolveDoiToArticleUrl(doi);
+    if (!articleUrl) {
+      return { success: false, error: "DOI 解析失败" };
+    }
+
+    // 2. 从文章页提取 PDF URL
+    const pdfUrl = await parsePdfUrlFromPage(articleUrl);
+    if (!pdfUrl) {
+      return { success: false, error: "通用解析：未找到 PDF 链接" };
+    }
+
+    // 3. 验证
+    const verified = await verifyPdfUrl(pdfUrl);
+    if (verified) {
+      learnPublisherPattern(doi, articleUrl, pdfUrl);
+      return { success: true, url: verified, source: "通用解析", articleUrl, needsReferer: true };
+    }
+
+    // 验证失败但解析出了URL，也放行让下载时尝试 referer
+    learnPublisherPattern(doi, articleUrl, pdfUrl);
+    return { success: true, url: pdfUrl, source: "通用解析", articleUrl, needsReferer: true };
+  }
+
+  function getDiscoveredPublisherConfig(prefix) {
+    const discovered = getDiscoveredPublishers();
+    const cfg = discovered[prefix];
+    if (!cfg) return null;
+
+    if (cfg.mode === "direct" && cfg.pdfUrlPattern) {
+      return {
+        name: cfg.name,
+        mode: "direct",
+        pdfUrl: (doi) => cfg.pdfUrlPattern.replace("{doi}", doi)
+      };
+    }
+    if (cfg.mode === "parse" && cfg.articleUrlPattern) {
+      return {
+        name: cfg.name,
+        mode: "parse",
+        articleUrl: (doi) => cfg.articleUrlPattern.replace("{doi}", doi)
+      };
+    }
+    return null;
+  }
+
+  async function promptUserForPdfUrl(item) {
+    try {
+      const win = Services.wm.getMostRecentWindow("navigator:browser");
+      const doi = item.getField("DOI") || "";
+      const title = (item.getField("title") || doi).substring(0, 40);
+
+      const input = { value: "" };
+      const result = Services.prompt.prompt(
+        win,
+        "手动输入 PDF 链接",
+        `无法自动解析《${title}》...\n\n请打开文章页面，右键"下载 PDF"复制链接地址，粘贴到下方：`,
+        input,
+        null,
+        { value: false }
+      );
+
+      if (result && input.value) {
+        const url = input.value.trim();
+        debug(`用户手动输入 PDF URL: ${url}`);
+        return url;
+      }
+    } catch (e) {
+      debug(`弹窗失败: ${e.message}`);
+    }
+    return null;
+  }
+
   // ===== 获取真实 PDF URL =====
   async function resolvePdfUrl(item) {
     const doi = item.getField("DOI");
     if (!doi) return { success: false, error: "无 DOI" };
 
-    const publisher = identifyPublisher(doi);
-    if (!publisher) return { success: false, error: "未知出版商: " + getDoiPrefix(doi) };
+    let publisher = identifyPublisher(doi);
+    const prefix = getDoiPrefix(doi);
+
+    // 未知出版商：先检查是否有学习到的缓存规则
+    if (!publisher) {
+      const discovered = getDiscoveredPublisherConfig(prefix);
+      if (discovered) {
+        debug(`使用学习到的规则: ${prefix} -> ${discovered.name} (${discovered.mode})`);
+        publisher = discovered;
+      }
+    }
+
+    // 仍未知，尝试通用解析
+    if (!publisher) {
+      return await resolveUnknownPublisherPdfUrl(item, doi);
+    }
 
     // 模式0: API 优先 (Elsevier)
     if (publisher.mode === "api") {
@@ -701,7 +874,19 @@ var InstPDF_Core = (() => {
       debug("Elsevier API 失败，尝试文章页解析");
     }
 
-    const resolved = await resolvePdfUrl(item);
+    let resolved = await resolvePdfUrl(item);
+
+    // 通用解析失败：询问用户手动输入 PDF 链接
+    if (!resolved.success && resolved.error && resolved.error.includes("通用解析")) {
+      const manualUrl = await promptUserForPdfUrl(item);
+      if (manualUrl) {
+        debug(`使用用户手动输入的 URL: ${manualUrl}`);
+        resolved = { success: true, url: manualUrl, source: "手动输入", articleUrl: `https://doi.org/${doi}`, needsReferer: true };
+        // 记录学习到的规则
+        learnPublisherPattern(doi, `https://doi.org/${doi}`, manualUrl);
+      }
+    }
+
     if (!resolved.success) {
       return { success: false, item, error: resolved.error, source: resolved.source };
     }

@@ -106,6 +106,8 @@ var InstPDF_PrefsUI = {
     if (el) el.checked = this.getPref("outputDirEnabled", false);
     el = this.getEl("instpdf-output-dir-path");
     if (el) el.value = this.getPref("outputDirPath", "");
+    el = this.getEl("instpdf-generic-resolver");
+    if (el) el.checked = this.getPref("genericResolver", true);
     this._debug("loadValues 完成");
   },
 
@@ -146,6 +148,8 @@ var InstPDF_PrefsUI = {
     if (el) this.setPref("outputDirEnabled", !!el.checked);
     el = this.getEl("instpdf-output-dir-path");
     if (el) this.setPref("outputDirPath", (el.value || "").trim());
+    el = this.getEl("instpdf-generic-resolver");
+    if (el) this.setPref("genericResolver", !!el.checked);
   },
 
   bindEvents: function() {
@@ -184,6 +188,8 @@ var InstPDF_PrefsUI = {
       outPath.addEventListener("change", function() { self.saveValues(); });
       outPath.addEventListener("input", function() { self.saveValues(); });
     }
+    var cbGeneric = this.getEl("instpdf-generic-resolver");
+    if (cbGeneric) cbGeneric.addEventListener("change", function() { self.saveValues(); });
 
     // 面板卸载时保存一次（兜底）
     try {
