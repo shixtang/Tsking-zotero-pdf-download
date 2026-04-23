@@ -1,0 +1,148 @@
+<vbox id="zotero-prefpane-instpdf" xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+      xmlns:html="http://www.w3.org/1999/xhtml"
+      onpaneload="try{if(typeof InstPDF_PrefsUI!=='undefined'){InstPDF_PrefsUI.init();}}catch(e){}">
+
+  <html:style>
+    .instpdf-root { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 8px; }
+    .instpdf-group { border: 1px solid #d1d5db; border-radius: 6px; padding: 12px; margin-bottom: 12px; background: #fafafa; }
+    .instpdf-group-title { font-weight: bold; font-size: 14px; margin-bottom: 8px; color: #333; }
+    .instpdf-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+    .instpdf-row label:first-child { width: 130px; flex-shrink: 0; font-size: 12px; color: #444; }
+    .instpdf-row input[type='number'] { width: 70px; padding: 3px 6px; }
+    .instpdf-row input[type='text'] { flex: 1; min-width: 200px; padding: 3px 6px; }
+    .instpdf-hint { color: #666; font-size: 11px; margin-left: 4px; }
+    .instpdf-desc { color: #555; font-size: 12px; margin: 4px 0; line-height: 1.5; }
+    .instpdf-checkbox-row { margin: 5px 0; font-size: 12px; }
+  </html:style>
+
+  <html:div class="instpdf-root">
+
+    <!-- 下载参数 -->
+    <html:div class="instpdf-group">
+      <html:div class="instpdf-group-title">下载参数</html:div>
+
+      <html:div class="instpdf-row">
+        <html:label>并发数:</html:label>
+        <html:input type="number" id="instpdf-concurrency" min="1" max="5" value="2"
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"
+          oninput="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/>
+        <html:span class="instpdf-hint">同时下载的文献数量 (推荐 1-2，过高易被限流)</html:span>
+      </html:div>
+
+      <html:div class="instpdf-row">
+        <html:label>请求间隔 (ms):</html:label>
+        <html:input type="number" id="instpdf-delay" min="500" max="10000" value="1500"
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"
+          oninput="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/>
+        <html:span class="instpdf-hint">两次请求之间的基础延迟 (建议 >=1500ms)</html:span>
+      </html:div>
+
+      <html:div class="instpdf-row">
+        <html:label>超时 (ms):</html:label>
+        <html:input type="number" id="instpdf-timeout" min="5000" max="120000" value="30000"
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"
+          oninput="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/>
+        <html:span class="instpdf-hint">控制所有网络请求超时：页面解析、HEAD验证、PDF下载、API请求等</html:span>
+      </html:div>
+
+      <html:div class="instpdf-row">
+        <html:label>重试次数:</html:label>
+        <html:input type="number" id="instpdf-retry" min="0" max="5" value="1"
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"
+          oninput="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/>
+      </html:div>
+
+      <html:div class="instpdf-checkbox-row">
+        <html:label><html:input type="checkbox" id="instpdf-skip-existing" checked="checked"
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/> 跳过已有PDF的条目</html:label>
+      </html:div>
+
+      <html:div class="instpdf-checkbox-row">
+        <html:label><html:input type="checkbox" id="instpdf-fetch-metadata" checked="checked"
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/> 下载后获取元数据（Semantic Scholar / CrossRef）</html:label>
+      </html:div>
+
+      <html:div class="instpdf-checkbox-row">
+        <html:label><html:input type="checkbox" id="instpdf-rename-pdf" checked="checked"
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/> 重命名 PDF 附件为 DOI.pdf</html:label>
+      </html:div>
+
+      <html:div class="instpdf-desc" style="color: #b45309; background: #fff7ed; padding: 6px 8px; border-radius: 4px; margin-top: 8px;">
+        <html:strong>防封禁提示:</html:strong> 并发过高或间隔过短会导致 IP 被出版商暂时封禁。
+        Wiley/ACS/Nature/AAAS 等会自动增加 2.5 倍延迟。触发限流后会自动进入冷却期。
+      </html:div>
+    </html:div>
+
+    <!-- 出版商 API -->
+    <html:div class="instpdf-group">
+      <html:div class="instpdf-group-title">出版商 API</html:div>
+      <html:div class="instpdf-desc">配置 API Key 后，对应出版商会优先通过 API 下载（更可靠）。</html:div>
+
+      <html:div class="instpdf-row">
+        <html:label>Elsevier API Key:</html:label>
+        <html:input type="text" id="instpdf-elsevier-key" placeholder="X-ELS-APIKey"
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"
+          oninput="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/>
+      </html:div>
+
+      <html:div class="instpdf-row">
+        <html:label>Elsevier 处理方式:</html:label>
+        <html:select id="instpdf-elsevier-action"
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}">
+          <html:option value="xml">下载 XML</html:option>
+          <html:option value="xmlmd">下载 XML → Markdown</html:option>
+        </html:select>
+        <html:span class="instpdf-hint">对 Elsevier (10.1016) 文献的默认处理方式</html:span>
+      </html:div>
+    </html:div>
+
+    <!-- 高级 -->
+    <html:div class="instpdf-group">
+      <html:div class="instpdf-group-title">高级</html:div>
+
+      <html:div class="instpdf-row">
+        <html:label>User-Agent:</html:label>
+        <html:input type="text" id="instpdf-useragent"
+          value="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"
+          oninput="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/>
+      </html:div>
+
+      <html:div class="instpdf-checkbox-row">
+        <html:label><html:input type="checkbox" id="instpdf-output-dir-enabled"
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/> 启用外部输出目录</html:label>
+      </html:div>
+
+      <html:div class="instpdf-row">
+        <html:label>输出目录:</html:label>
+        <html:input type="text" id="instpdf-output-dir-path" placeholder="例如: D:/Downloads/Zotero"
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"
+          oninput="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/>
+      </html:div>
+
+      <html:div class="instpdf-desc" style="color: #666; font-size: 11px; margin-left: 138px;">
+        启用后，PDF 会保存到 {目录}/pdf/，XML 到 {目录}/xml/，MD 到 {目录}/md/
+      </html:div>
+
+      <html:div class="instpdf-checkbox-row">
+        <html:label><html:input type="checkbox" id="instpdf-debug"
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/> 启用调试日志</html:label>
+      </html:div>
+    </html:div>
+
+    <!-- 支持的出版商 -->
+    <html:div class="instpdf-group">
+      <html:div class="instpdf-group-title">支持的出版商</html:div>
+      <html:div class="instpdf-desc">
+        当前支持: Springer (10.1007), Wiley (10.1002), Nature (10.1038), ACS (10.1021),
+        AAAS (10.1126), RSC (10.1039), Elsevier (10.1016), Taylor &amp; Francis (10.1080),
+        BKCS (10.5012), PNAS (10.1073), AIP (10.1063), IOP (10.1088)
+      </html:div>
+      <html:div class="instpdf-desc">
+        插件通过 DOI 前缀自动识别出版商，在机构网络下直接下载 PDF。
+      </html:div>
+    </html:div>
+
+  </html:div>
+
+</vbox>

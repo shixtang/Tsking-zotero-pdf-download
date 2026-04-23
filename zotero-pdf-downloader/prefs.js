@@ -1,0 +1,10 @@
+pref("extensions.zotero.instpdf.concurrency", 2);
+pref("extensions.zotero.instpdf.skipExisting", true);
+pref("extensions.zotero.instpdf.retry", 1);
+pref("extensions.zotero.instpdf.timeout", 30000);
+pref("extensions.zotero.instpdf.delayBetweenRequests", 1500);
+pref("extensions.zotero.instpdf.userAgent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+pref("extensions.zotero.instpdf.publishers", "{}");
+pref("extensions.zotero.instpdf.debug", false);
+pref("extensions.zotero.instpdf.elsevierApiKey", "");
+pref("extensions.zotero.instpdf.fetchMetadata", true);

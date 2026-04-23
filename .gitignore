@@ -1,0 +1,18 @@
+# Build artifacts
+*.xpi
+
+# Dependencies
+node_modules/
+
+# Local test files
+test-*.js
+
+# Python reference scripts
+xml_md_parser*.py
+
+# Extracted/old versions
+extracted/
+
+# Misc
+search.json
+package-lock.json
