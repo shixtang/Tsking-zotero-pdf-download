@@ -11,6 +11,12 @@ var InstPDF_Core = (() => {
       rate: "normal",
       pdfUrl: (doi) => `https://link.springer.com/content/pdf/${doi}.pdf`
     },
+    "10.1186": {
+      name: "BMC",
+      mode: "direct",
+      rate: "normal",
+      pdfUrl: (doi) => `https://link.springer.com/content/pdf/${doi}.pdf`
+    },
     "10.1002": {
       name: "Wiley",
       mode: "direct",
