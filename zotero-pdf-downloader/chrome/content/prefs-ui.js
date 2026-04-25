@@ -100,6 +100,8 @@ var InstPDF_PrefsUI = {
     if (el) el.checked = this.getPref("fetchMetadata", true);
     el = this.getEl("instpdf-rename-pdf");
     if (el) el.checked = this.getPref("renamePdf", true);
+    el = this.getEl("instpdf-rename-pdf-template");
+    if (el) el.value = this.getPref("renamePdfTemplate", "{year}-{volume}-{issue}-{pages}-{title}");
     el = this.getEl("instpdf-elsevier-action");
     if (el) el.value = this.getPref("elsevierAction", "xml");
     el = this.getEl("instpdf-output-dir-enabled");
@@ -142,6 +144,8 @@ var InstPDF_PrefsUI = {
     if (el) this.setPref("fetchMetadata", !!el.checked);
     el = this.getEl("instpdf-rename-pdf");
     if (el) this.setPref("renamePdf", !!el.checked);
+    el = this.getEl("instpdf-rename-pdf-template");
+    if (el) this.setPref("renamePdfTemplate", el.value || "{year}-{volume}-{issue}-{pages}-{title}");
     el = this.getEl("instpdf-elsevier-action");
     if (el) this.setPref("elsevierAction", el.value || "xml");
     el = this.getEl("instpdf-output-dir-enabled");
@@ -179,6 +183,11 @@ var InstPDF_PrefsUI = {
     if (cb3) cb3.addEventListener("change", function() { self.saveValues(); });
     var cb4 = this.getEl("instpdf-rename-pdf");
     if (cb4) cb4.addEventListener("change", function() { self.saveValues(); });
+    var renameTemplate = this.getEl("instpdf-rename-pdf-template");
+    if (renameTemplate) {
+      renameTemplate.addEventListener("change", function() { self.saveValues(); });
+      renameTemplate.addEventListener("input", function() { self.saveValues(); });
+    }
     var sel = this.getEl("instpdf-elsevier-action");
     if (sel) sel.addEventListener("change", function() { self.saveValues(); });
     var outEnabled = this.getEl("instpdf-output-dir-enabled");

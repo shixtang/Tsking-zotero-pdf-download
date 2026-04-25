@@ -629,12 +629,18 @@ var InstPDF_Core = (() => {
   async function renamePdfAttachment(item, doi) {
     if (!doi) return;
     try {
+      const renameEnabled = InstPDF_Prefs.getBool("renamePdf", true);
+      if (!renameEnabled) return;
+
+      const template = InstPDF_Prefs.getString("renamePdfTemplate", "{year}-{volume}-{issue}-{pages}-{title}");
       const attachments = item.getAttachments();
       for (const id of attachments) {
         const att = Zotero.Items.get(id);
         if (att && att.attachmentContentType === "application/pdf") {
-          const displayTitle = doi + ".pdf";
-          const safeName = doi.replace(/\//g, "_") + ".pdf";
+          // 应用模板重命名
+          const fileName = applyRenameTemplate(item, doi, template);
+          const safeName = sanitizeFilename(fileName) + ".pdf";
+          const displayTitle = safeName;
 
           if (typeof att.renameAttachmentFile === "function") {
             await att.renameAttachmentFile(safeName);
@@ -650,6 +656,48 @@ var InstPDF_Core = (() => {
     } catch (e) {
       debug(`PDF 重命名失败: ${e.message}`);
     }
+  }
+
+  function applyRenameTemplate(item, doi, template) {
+    // 获取各字段
+    const year = item.getField("date") || "";
+    const matchYear = String(year).match(/\d{4}/);
+    const safeYear = matchYear ? matchYear[0] : "";
+
+    const volume = item.getField("volume") || "";
+    const issue = item.getField("issue") || "";
+    const pages = item.getField("pages") || "";
+    const title = item.getField("title") || doi;
+    const shortTitle = String(title).substring(0, 50);
+
+    // 作者名（第一个作者姓氏）
+    let authors = "";
+    try {
+      const creators = item.getCreators();
+      if (creators && creators.length > 0) {
+        const first = creators[0];
+        authors = first.lastName || "";
+      }
+    } catch (e) {}
+
+    // DOI 简化（去掉 10. 前缀）
+    const doiShort = doi.replace(/^10\.\d+\//, "");
+
+    let result = template;
+    result = result.replace(/\{year\}/g, safeYear);
+    result = result.replace(/\{volume\}/g, volume);
+    result = result.replace(/\{issue\}/g, issue);
+    result = result.replace(/\{pages\}/g, pages);
+    result = result.replace(/\{title\}/g, shortTitle);
+    result = result.replace(/\{doi\}/g, doiShort);
+    result = result.replace(/\{authors\}/g, authors);
+
+    return result;
+  }
+
+  function sanitizeFilename(name) {
+    // 去除 Windows 不允许的字符
+    return name.replace(/[\\/:*?"<>|]/g, "_").replace(/\s+/g, " ").trim();
   }
 
   // ===== 保存到外部输出目录 =====

@@ -64,7 +64,19 @@
 
       <html:div class="instpdf-checkbox-row">
         <html:label><html:input type="checkbox" id="instpdf-rename-pdf" checked="checked"
-          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/> 重命名 PDF 附件为 DOI.pdf</html:label>
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/> 启用 PDF 重命名</html:label>
+      </html:div>
+
+      <html:div class="instpdf-row" style="margin-left: 20px;">
+        <html:label>重命名模板:</html:label>
+        <html:input type="text" id="instpdf-rename-pdf-template"
+          value="{year}-{volume}-{issue}-{pages}-{title}"
+          style="flex: 1; min-width: 300px;"
+          onchange="try{InstPDF_PrefsUI.saveValues();}catch(e){}"
+          oninput="try{InstPDF_PrefsUI.saveValues();}catch(e){}"/>
+      </html:div>
+      <html:div class="instpdf-desc" style="color: #666; font-size: 11px; margin-left: 150px;">
+        可用变量: {year} {volume} {issue} {pages} {title} {doi} {authors}
       </html:div>
 
       <html:div class="instpdf-checkbox-row">
