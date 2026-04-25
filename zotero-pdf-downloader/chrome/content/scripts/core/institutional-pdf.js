@@ -668,7 +668,7 @@ var InstPDF_Core = (() => {
     const issue = item.getField("issue") || "";
     const pages = item.getField("pages") || "";
     const title = item.getField("title") || doi;
-    const shortTitle = String(title).substring(0, 50);
+    const shortTitle = String(title);
 
     // 作者名（第一个作者姓氏）
     let authors = "";
