@@ -19,7 +19,7 @@ A Zotero 7 plugin for batch-downloading PDFs from institutional databases using 
 - **Manual fallback** — when auto-resolution fails, a prompt allows you to paste the PDF URL directly
 - **External output directory** — optionally save files to `{dir}/pdf/`, `{dir}/xml/`, `{dir}/md/` in addition to importing into Zotero
 - **Metadata retrieval** — fetches title, authors, year, venue, abstract from CrossRef after download
-- **PDF renaming** — renames PDF attachments to `DOI.pdf`
+- **PDF renaming** — renames PDF attachments using a customizable template with variables: `{year}`, `{volume}`, `{issue}`, `{pages}`, `{title}`, `{doi}`, `{authors}`
 
 ### Supported Publishers
 
@@ -67,7 +67,8 @@ Open **Edit → Preferences → Tsking PDF Async Download** to configure:
 | Retry | Retry attempts per item | 1 |
 | Skip existing | Skip items that already have PDF/XML/MD | ✓ |
 | Fetch metadata | Retrieve metadata from CrossRef after download | ✓ |
-| Rename PDF | Rename attachment to `DOI.pdf` | ✓ |
+| Rename PDF | Enable PDF renaming with customizable template | ✓ |
+| Rename template | Template for renaming, e.g. `{year}-{volume}-{issue}-{pages}-{title}` | `{year}-{volume}-{issue}-{pages}-{title}` |
 | Generic resolver | Auto-resolve unknown publishers via doi.org | ✓ |
 | Elsevier API Key | Your Elsevier `X-ELS-APIKey` for XML access | — |
 | Elsevier action | `xml` or `xmlmd` | `xml` |
@@ -103,7 +104,7 @@ Zotero 插件，用于在机构网络环境下批量下载学术论文 PDF，并
 - **Elsevier 专属**：支持下载 Elsevier 文献的 XML 原文，或转换为 Markdown
 - **外部输出目录**：可设置外部目录，自动分类保存到 `pdf/`、`xml/`、`md/` 子文件夹
 - **元数据补全**：下载后自动从 CrossRef API 获取标题、作者、年份、摘要等元数据
-- **智能重命名**：PDF 附件自动重命名为 `DOI.pdf`
+- **智能重命名**：PDF 附件自动重命名，支持自定义模板，可选变量：{year} {volume} {issue} {pages} {title} {doi} {authors}
 - **并发控制**：可配置并发数和请求间隔，避免被限流
 - **防封禁机制**：自动延迟、冷却期和重试机制
 
@@ -167,7 +168,8 @@ Zotero 插件，用于在机构网络环境下批量下载学术论文 PDF，并
 #### 元数据与重命名
 
 - **下载后获取元数据**：自动从 CrossRef 补全标题、作者、摘要等信息
-- **重命名 PDF 附件为 DOI.pdf**：自动重命名下载的文件
+- **启用 PDF 重命名**：自动重命名下载的 PDF 文件
+- **重命名模板**：自定义文件名模板，示例：`{year}-{volume}-{issue}-{pages}-{title}`，可用变量：{year} {volume} {issue} {pages} {title} {doi} {authors}(第一作者姓)
 - **启用未知 DOI 通用解析**：对未收录的出版商自动尝试通用解析（默认开启）
 
 #### 外部输出目录（可选）
