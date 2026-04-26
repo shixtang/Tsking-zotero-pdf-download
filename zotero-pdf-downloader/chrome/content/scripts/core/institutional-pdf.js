@@ -600,17 +600,14 @@ var InstPDF_Core = (() => {
     }
   }
 
-  // ===== 异步获取元数据 =====
-  async function fetchMetadataAsync(item) {
+  // ===== 获取元数据并应用到条目（同步返回数据） =====
+  async function fetchAndApplyMetadata(item) {
     try {
       const enabled = InstPDF_Prefs.getBool("fetchMetadata", true);
-      if (!enabled) return;
+      if (!enabled) return null;
 
       const doi = normalizeDoi(item.getField("DOI"));
-      if (!doi) {
-        debug("无 DOI，跳过元数据获取");
-        return;
-      }
+      if (!doi) return null;
 
       debug(`获取元数据 (CrossRef): ${doi}`);
       const data = await fetchCrossRefMetadata(doi);
@@ -620,9 +617,16 @@ var InstPDF_Core = (() => {
       } else {
         debug(`CrossRef 未返回元数据: ${doi}`);
       }
+      return data;
     } catch (e) {
       debug("元数据获取失败: " + e.message);
+      return null;
     }
+  }
+
+  // ===== 异步获取元数据（后续清理用） =====
+  async function fetchMetadataAsync(item) {
+    await fetchAndApplyMetadata(item);
   }
 
   // ===== PDF 附件重命名 =====
@@ -807,33 +811,34 @@ var InstPDF_Core = (() => {
         };
       }
 
-      const title = item.getField("title");
+      // 先获取元数据，用于生成文件名和标题
+      await fetchAndApplyMetadata(item);
+
+      const renameEnabled = InstPDF_Prefs.getBool("renamePdf", true);
+      let finalFileName;
       let attachmentTitle;
-      if (title) {
-        attachmentTitle = title;
-      } else if (doi) {
-        attachmentTitle = doi.split("/").pop();
+
+      if (renameEnabled) {
+        const template = InstPDF_Prefs.getString("renamePdfTemplate", "{year}-{volume}-{issue}-{pages}-{title}");
+        finalFileName = applyRenameTemplate(item, doi, template);
+        attachmentTitle = sanitizeFilename(finalFileName) + ".pdf";
       } else {
+        finalFileName = doi ? doi.replace(/\//g, "_") : `instpdf-elsevier-${item.id}`;
         attachmentTitle = "Full Text PDF";
       }
 
-      // 保存到外部输出目录
-      saveToExternalDir(tmpFile, "pdf", safeName);
+      // 保存到外部输出目录（使用模板文件名）
+      saveToExternalDir(tmpFile, "pdf", finalFileName + ".pdf");
 
       const attachment = await Zotero.Attachments.importFromFile({
         file: tmpFile,
         parentItemID: item.id,
         title: attachmentTitle
       });
-      if (attachment && doi) {
-        attachment.setField("title", doi + ".pdf");
-        await attachment.saveTx();
-      }
 
       try { tmpFile.remove(false); } catch (e) {}
 
       // 重命名 PDF 附件
-      const renameEnabled = InstPDF_Prefs.getBool("renamePdf", true);
       if (renameEnabled) {
         await renamePdfAttachment(item, doi);
       }
@@ -1014,37 +1019,38 @@ var InstPDF_Core = (() => {
         }
       }
 
-      const title = item.getField("title");
+      // 先获取元数据，用于生成文件名和标题
+      await fetchAndApplyMetadata(item);
+
+      const renameEnabled = InstPDF_Prefs.getBool("renamePdf", true);
+      let finalFileName;
       let attachmentTitle;
-      if (title) {
-        attachmentTitle = title;
-      } else if (doi) {
-        attachmentTitle = doi.split("/").pop();
+
+      if (renameEnabled) {
+        const template = InstPDF_Prefs.getString("renamePdfTemplate", "{year}-{volume}-{issue}-{pages}-{title}");
+        finalFileName = applyRenameTemplate(item, doi, template);
+        attachmentTitle = sanitizeFilename(finalFileName) + ".pdf";
       } else {
+        finalFileName = doi ? doi.replace(/\//g, "_") : `instpdf-${item.id}`;
         attachmentTitle = "Full Text PDF";
       }
 
-      // 保存到外部输出目录
-      saveToExternalDir(tmpFile, "pdf", safeName);
+      // 保存到外部输出目录（使用模板文件名）
+      saveToExternalDir(tmpFile, "pdf", finalFileName + ".pdf");
 
       const attachment = await Zotero.Attachments.importFromFile({
         file: tmpFile,
         parentItemID: item.id,
         title: attachmentTitle
       });
-      if (attachment && doi) {
-        attachment.setField("title", doi + ".pdf");
-        await attachment.saveTx();
-      }
 
       try { tmpFile.remove(false); } catch (e) {}
 
       // 重命名 PDF 附件
-      const renameEnabled = InstPDF_Prefs.getBool("renamePdf", true);
       if (renameEnabled) {
         await renamePdfAttachment(item, doi);
       }
-      // 异步获取元数据
+      // 异步获取元数据（兜底）
       fetchMetadataAsync(item);
 
       // 成功，重置失败计数
