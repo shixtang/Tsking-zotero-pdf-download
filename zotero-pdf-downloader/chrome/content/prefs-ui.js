@@ -1,67 +1,95 @@
 "use strict";
 var InstPDF_PrefsUI = {
-  // 注意: Zotero.Prefs 会自动加上 extensions.zotero. 前缀
-  // 所以 BRANCH 只需用 "instpdf." 而非 "extensions.zotero.instpdf."
   BRANCH: "instpdf.",
+  FULL_PREFIX: "extensions.zotero.instpdf.",
+  DEFAULT_UA:
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  DEFAULT_TEMPLATE: "{year}-{volume}-{issue}-{pages}-{title}",
 
-  _mainWin: function() {
-    try { return Services.wm.getMostRecentWindow("navigator:browser"); } catch (e) { return null; }
+  _eventsBound: false,
+  _saveTimer: null,
+
+  _getZotero: function() {
+    if (typeof Zotero !== "undefined" && Zotero) return Zotero;
+    try {
+      const win = Services.wm.getMostRecentWindow("navigator:browser");
+      return win?.Zotero || null;
+    } catch (e) {
+      return null;
+    }
   },
 
   _debug: function(msg) {
     try {
-      var win = this._mainWin();
-      if (win && win.Zotero) win.Zotero.debug("[InstPDF-PrefsUI] " + msg);
+      const z = this._getZotero();
+      if (z && typeof z.debug === "function") {
+        z.debug("[InstPDF-PrefsUI] " + msg);
+      }
     } catch (e) {}
   },
 
   getPref: function(key, defaultValue) {
-    var fullKey = "extensions.zotero." + this.BRANCH + key;
     try {
-      var hasUser = Services.prefs.prefHasUserValue(fullKey);
-      this._debug("getPref " + key + ": hasUserValue=" + hasUser);
-      if (!hasUser) {
-        return defaultValue;
+      const z = this._getZotero();
+      if (z && z.Prefs && typeof z.Prefs.get === "function") {
+        const val = z.Prefs.get(this.BRANCH + key);
+        if (val !== undefined && val !== null) return val;
       }
-      var type = Services.prefs.getPrefType(fullKey);
-      var val;
+    } catch (e) {}
+
+    // Fallback to Services.prefs (reads both user and default prefs.js branch)
+    try {
+      const fullKey = this.FULL_PREFIX + key;
+      const type = Services.prefs.getPrefType(fullKey);
       if (type === Services.prefs.PREF_BOOL) {
-        val = Services.prefs.getBoolPref(fullKey);
-      } else if (type === Services.prefs.PREF_INT) {
-        val = Services.prefs.getIntPref(fullKey);
-      } else {
-        val = Services.prefs.getStringPref(fullKey);
+        return Services.prefs.getBoolPref(fullKey);
       }
-      this._debug("getPref " + key + ": 返回值=" + String(val).substring(0, 30));
-      return val;
-    } catch (e) {
-      this._debug("getPref " + key + " 异常: " + e);
-      return defaultValue;
-    }
+      if (type === Services.prefs.PREF_INT) {
+        return Services.prefs.getIntPref(fullKey);
+      }
+      if (type === Services.prefs.PREF_STRING) {
+        return Services.prefs.getStringPref(fullKey);
+      }
+    } catch (e) {}
+
+    return defaultValue;
   },
 
   setPref: function(key, value) {
-    var fullKey = "extensions.zotero." + this.BRANCH + key;
     try {
+      const z = this._getZotero();
+      if (z && z.Prefs && typeof z.Prefs.set === "function") {
+        z.Prefs.set(this.BRANCH + key, value);
+        return;
+      }
+    } catch (e) {}
+
+    try {
+      const fullKey = this.FULL_PREFIX + key;
       if (typeof value === "boolean") {
         Services.prefs.setBoolPref(fullKey, value);
-      } else if (typeof value === "number" && !isNaN(value)) {
-        Services.prefs.setIntPref(fullKey, value);
+      } else if (typeof value === "number" && !Number.isNaN(value)) {
+        Services.prefs.setIntPref(fullKey, Math.trunc(value));
       } else {
-        Services.prefs.setStringPref(fullKey, String(value));
+        Services.prefs.setStringPref(fullKey, String(value ?? ""));
       }
-      Services.prefs.savePrefFile(null);
-      this._debug("已保存 " + key + " = " + String(value).substring(0, 20));
     } catch (e) {
       this._debug("保存失败: " + key + " - " + e);
     }
   },
 
-  getEl: function(id) { return document.getElementById(id); },
+  _parseClampedInt: function(rawValue, fallback, min, max) {
+    const parsed = parseInt(String(rawValue ?? "").trim(), 10);
+    if (Number.isNaN(parsed)) return fallback;
+    return Math.min(max, Math.max(min, parsed));
+  },
+
+  getEl: function(id) {
+    return document.getElementById(id);
+  },
 
   init: function() {
     try {
-      this._debug("init 开始");
       this.loadValues();
       this.bindEvents();
       this._debug("init 完成");
@@ -71,182 +99,292 @@ var InstPDF_PrefsUI = {
   },
 
   loadValues: function() {
-    this._debug("loadValues 开始");
-    var el;
+    let el;
     el = this.getEl("instpdf-concurrency");
-    this._debug("concurrency 元素=" + (el ? "找到" : "未找到"));
     if (el) el.value = this.getPref("concurrency", 2);
+
     el = this.getEl("instpdf-delay");
     if (el) el.value = this.getPref("delayBetweenRequests", 1500);
+
     el = this.getEl("instpdf-timeout");
     if (el) el.value = this.getPref("timeout", 30000);
+
     el = this.getEl("instpdf-retry");
     if (el) el.value = this.getPref("retry", 1);
+
     el = this.getEl("instpdf-skip-existing");
-    if (el) el.checked = this.getPref("skipExisting", true);
+    if (el) el.checked = Boolean(this.getPref("skipExisting", true));
+
     el = this.getEl("instpdf-useragent");
-    if (el) el.value = this.getPref("userAgent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+    if (el) el.value = this.getPref("userAgent", this.DEFAULT_UA);
+
     el = this.getEl("instpdf-debug");
-    if (el) el.checked = this.getPref("debug", false);
+    if (el) el.checked = Boolean(this.getPref("debug", false));
+
     el = this.getEl("instpdf-elsevier-key");
-    this._debug("elsevier-key 元素=" + (el ? "找到" : "未找到"));
-    if (el) {
-      var apiKey = this.getPref("elsevierApiKey", "");
-      el.value = apiKey;
-      this._debug("加载 elsevierApiKey 结果: " + (apiKey ? "已配置(长度" + apiKey.length + ")" : "未配置"));
-    }
+    if (el) el.value = this.getPref("elsevierApiKey", "");
 
     el = this.getEl("instpdf-fetch-metadata");
-    if (el) el.checked = this.getPref("fetchMetadata", true);
+    if (el) el.checked = Boolean(this.getPref("fetchMetadata", true));
+
     el = this.getEl("instpdf-rename-pdf");
-    if (el) el.checked = this.getPref("renamePdf", true);
+    if (el) el.checked = Boolean(this.getPref("renamePdf", true));
+
     el = this.getEl("instpdf-rename-pdf-template");
-    if (el) el.value = this.getPref("renamePdfTemplate", "{year}-{volume}-{issue}-{pages}-{title}");
+    if (el) el.value = this.getPref("renamePdfTemplate", this.DEFAULT_TEMPLATE);
+
     el = this.getEl("instpdf-elsevier-action");
-    if (el) el.value = this.getPref("elsevierAction", "xml");
+    if (el) {
+      const action = this.getPref("elsevierAction", "xml");
+      el.value = action === "xml" || action === "xmlmd" || action === "pdf" ? action : "xml";
+    }
+
     el = this.getEl("instpdf-output-dir-enabled");
-    if (el) el.checked = this.getPref("outputDirEnabled", false);
+    if (el) el.checked = Boolean(this.getPref("outputDirEnabled", false));
+
     el = this.getEl("instpdf-output-dir-path");
     if (el) el.value = this.getPref("outputDirPath", "");
+
     el = this.getEl("instpdf-generic-resolver");
-    if (el) el.checked = this.getPref("genericResolver", true);
-    this._debug("loadValues 完成");
+    if (el) el.checked = Boolean(this.getPref("genericResolver", true));
+
+    this.refreshDiscoveredCount();
+  },
+
+  scheduleSave: function() {
+    if (this._saveTimer) {
+      window.clearTimeout(this._saveTimer);
+    }
+    this._saveTimer = window.setTimeout(() => {
+      this._saveTimer = null;
+      this.saveValues();
+    }, 250);
   },
 
   saveValues: function() {
-    this._debug("saveValues 被调用");
-    var el;
-    el = this.getEl("instpdf-concurrency");
-    if (el) this.setPref("concurrency", parseInt(el.value) || 2);
-    el = this.getEl("instpdf-delay");
-    if (el) this.setPref("delayBetweenRequests", parseInt(el.value) || 1500);
-    el = this.getEl("instpdf-timeout");
-    if (el) this.setPref("timeout", parseInt(el.value) || 30000);
-    el = this.getEl("instpdf-retry");
-    if (el) this.setPref("retry", parseInt(el.value) || 1);
-    el = this.getEl("instpdf-skip-existing");
-    if (el) this.setPref("skipExisting", !!el.checked);
-    el = this.getEl("instpdf-useragent");
-    if (el) this.setPref("userAgent", el.value);
-    el = this.getEl("instpdf-debug");
-    if (el) this.setPref("debug", !!el.checked);
-    el = this.getEl("instpdf-elsevier-key");
-    if (el) {
-      var val = (el.value || "").trim();
-      this._debug("elsevier-key 元素值: 长度=" + val.length);
-      this.setPref("elsevierApiKey", val);
-      this._debug("保存 elsevierApiKey: " + (val ? "长度" + val.length : "空"));
-    } else {
-      this._debug("elsevier-key 元素未找到!");
+    if (this._saveTimer) {
+      window.clearTimeout(this._saveTimer);
+      this._saveTimer = null;
     }
 
+    let el;
+    el = this.getEl("instpdf-concurrency");
+    if (el) this.setPref("concurrency", this._parseClampedInt(el.value, 2, 1, 5));
+
+    el = this.getEl("instpdf-delay");
+    if (el) this.setPref("delayBetweenRequests", this._parseClampedInt(el.value, 1500, 500, 10000));
+
+    el = this.getEl("instpdf-timeout");
+    if (el) this.setPref("timeout", this._parseClampedInt(el.value, 30000, 5000, 120000));
+
+    // Properly allow retry = 0
+    el = this.getEl("instpdf-retry");
+    if (el) this.setPref("retry", this._parseClampedInt(el.value, 1, 0, 5));
+
+    el = this.getEl("instpdf-skip-existing");
+    if (el) this.setPref("skipExisting", Boolean(el.checked));
+
+    el = this.getEl("instpdf-useragent");
+    if (el) this.setPref("userAgent", (el.value || "").trim() || this.DEFAULT_UA);
+
+    el = this.getEl("instpdf-debug");
+    if (el) this.setPref("debug", Boolean(el.checked));
+
+    el = this.getEl("instpdf-elsevier-key");
+    if (el) this.setPref("elsevierApiKey", (el.value || "").trim());
+
     el = this.getEl("instpdf-fetch-metadata");
-    if (el) this.setPref("fetchMetadata", !!el.checked);
+    if (el) this.setPref("fetchMetadata", Boolean(el.checked));
+
     el = this.getEl("instpdf-rename-pdf");
-    if (el) this.setPref("renamePdf", !!el.checked);
+    if (el) this.setPref("renamePdf", Boolean(el.checked));
+
     el = this.getEl("instpdf-rename-pdf-template");
-    if (el) this.setPref("renamePdfTemplate", el.value || "{year}-{volume}-{issue}-{pages}-{title}");
+    if (el) this.setPref("renamePdfTemplate", (el.value || "").trim() || this.DEFAULT_TEMPLATE);
+
     el = this.getEl("instpdf-elsevier-action");
     if (el) this.setPref("elsevierAction", el.value || "xml");
+
     el = this.getEl("instpdf-output-dir-enabled");
-    if (el) this.setPref("outputDirEnabled", !!el.checked);
+    if (el) this.setPref("outputDirEnabled", Boolean(el.checked));
+
     el = this.getEl("instpdf-output-dir-path");
     if (el) this.setPref("outputDirPath", (el.value || "").trim());
+
     el = this.getEl("instpdf-generic-resolver");
-    if (el) this.setPref("genericResolver", !!el.checked);
+    if (el) this.setPref("genericResolver", Boolean(el.checked));
+  },
+
+  refreshDiscoveredCount: function() {
+    let count = 0;
+    try {
+      const raw = this.getPref("discoveredPublishers", "{}");
+      const parsed = raw ? JSON.parse(raw) : {};
+      if (parsed && typeof parsed === "object") {
+        count = Object.keys(parsed).length;
+      }
+    } catch (e) {}
+
+    const badge = this.getEl("instpdf-discovered-count");
+    if (badge) {
+      badge.textContent = `当前已缓存 ${count} 条自动学习规则`;
+    }
+    const clearBtn = this.getEl("instpdf-clear-discovered");
+    if (clearBtn) {
+      clearBtn.disabled = count === 0;
+    }
+  },
+
+  clearDiscoveredRules: function() {
+    try {
+      const z = this._getZotero();
+      if (z?.InstPDF?.Core?.clearDiscoveredPublishers) {
+        z.InstPDF.Core.clearDiscoveredPublishers();
+      } else {
+        this.setPref("discoveredPublishers", "{}");
+      }
+      this.refreshDiscoveredCount();
+      const badge = this.getEl("instpdf-discovered-count");
+      if (badge) {
+        badge.textContent = "已清空自动学习规则（0 条）";
+      }
+    } catch (e) {
+      this._debug("清空已学习规则失败: " + e);
+    }
+  },
+
+  browseOutputDir: async function() {
+    try {
+      let picked = null;
+      const z = this._getZotero();
+
+      if (z?.InstPDF?.Utils?.pickDirectory) {
+        picked = await z.InstPDF.Utils.pickDirectory(window, "选择外部输出目录");
+      } else if (typeof ChromeUtils !== "undefined" && typeof ChromeUtils.importESModule === "function") {
+        const { FilePicker } = ChromeUtils.importESModule("chrome://zotero/content/modules/filePicker.mjs");
+        const fp = new FilePicker();
+        fp.init(window, "选择外部输出目录", fp.modeGetFolder);
+        const rv = await fp.show();
+        if (rv === fp.returnOK && fp.file) {
+          picked = typeof fp.file === "string" ? fp.file : fp.file.path || null;
+        }
+      }
+
+      if (picked) {
+        const pathEl = this.getEl("instpdf-output-dir-path");
+        const enabledEl = this.getEl("instpdf-output-dir-enabled");
+        if (pathEl) pathEl.value = picked;
+        if (enabledEl) enabledEl.checked = true;
+        this.saveValues();
+      }
+    } catch (e) {
+      this._debug("选择输出目录失败: " + e);
+    }
+  },
+
+  toggleApiKeyVisibility: function() {
+    const input = this.getEl("instpdf-elsevier-key");
+    const btn = this.getEl("instpdf-toggle-elsevier-key");
+    if (!input || !btn) return;
+    if (input.type === "password") {
+      input.type = "text";
+      btn.textContent = "隐藏";
+    } else {
+      input.type = "password";
+      btn.textContent = "显示";
+    }
   },
 
   bindEvents: function() {
-    var self = this;
-    var ids = ["instpdf-concurrency","instpdf-delay","instpdf-timeout","instpdf-retry","instpdf-useragent","instpdf-elsevier-key"];
-    for (var i = 0; i < ids.length; i++) {
-      var el = this.getEl(ids[i]);
+    if (this._eventsBound) return;
+    this._eventsBound = true;
+
+    const immediateIds = [
+      "instpdf-concurrency",
+      "instpdf-delay",
+      "instpdf-timeout",
+      "instpdf-retry",
+      "instpdf-skip-existing",
+      "instpdf-debug",
+      "instpdf-fetch-metadata",
+      "instpdf-rename-pdf",
+      "instpdf-elsevier-action",
+      "instpdf-output-dir-enabled",
+      "instpdf-generic-resolver"
+    ];
+
+    for (const id of immediateIds) {
+      const el = this.getEl(id);
       if (el) {
-        el.addEventListener("change", function() { self.saveValues(); });
-        this._debug("已绑定 change: " + ids[i]);
-      } else {
-        this._debug("未找到元素: " + ids[i]);
+        el.addEventListener("change", () => this.saveValues());
       }
     }
-    // API Key 用多种事件确保实时保存
-    var apiEl = this.getEl("instpdf-elsevier-key");
-    if (apiEl) {
-      apiEl.addEventListener("input", function() { self.saveValues(); });
-      apiEl.addEventListener("keyup", function() { self.saveValues(); });
-      this._debug("已绑定 API key input/keyup");
-    }
-    var cb1 = this.getEl("instpdf-skip-existing");
-    if (cb1) cb1.addEventListener("change", function() { self.saveValues(); });
-    var cb2 = this.getEl("instpdf-debug");
-    if (cb2) cb2.addEventListener("change", function() { self.saveValues(); });
-    var cb3 = this.getEl("instpdf-fetch-metadata");
-    if (cb3) cb3.addEventListener("change", function() { self.saveValues(); });
-    var cb4 = this.getEl("instpdf-rename-pdf");
-    if (cb4) cb4.addEventListener("change", function() { self.saveValues(); });
-    var renameTemplate = this.getEl("instpdf-rename-pdf-template");
-    if (renameTemplate) {
-      renameTemplate.addEventListener("change", function() { self.saveValues(); });
-      renameTemplate.addEventListener("input", function() { self.saveValues(); });
-    }
-    var sel = this.getEl("instpdf-elsevier-action");
-    if (sel) sel.addEventListener("change", function() { self.saveValues(); });
-    var outEnabled = this.getEl("instpdf-output-dir-enabled");
-    if (outEnabled) outEnabled.addEventListener("change", function() { self.saveValues(); });
-    var outPath = this.getEl("instpdf-output-dir-path");
-    if (outPath) {
-      outPath.addEventListener("change", function() { self.saveValues(); });
-      outPath.addEventListener("input", function() { self.saveValues(); });
-    }
-    var cbGeneric = this.getEl("instpdf-generic-resolver");
-    if (cbGeneric) cbGeneric.addEventListener("change", function() { self.saveValues(); });
 
-    // 面板卸载时保存一次（兜底）
+    const textIds = [
+      "instpdf-useragent",
+      "instpdf-elsevier-key",
+      "instpdf-rename-pdf-template",
+      "instpdf-output-dir-path"
+    ];
+
+    for (const id of textIds) {
+      const el = this.getEl(id);
+      if (el) {
+        el.addEventListener("input", () => this.scheduleSave());
+        el.addEventListener("change", () => this.saveValues());
+      }
+    }
+
+    const browseBtn = this.getEl("instpdf-output-dir-browse");
+    if (browseBtn) {
+      browseBtn.addEventListener("click", () => {
+        this.browseOutputDir();
+      });
+    }
+
+    const clearBtn = this.getEl("instpdf-clear-discovered");
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        this.clearDiscoveredRules();
+      });
+    }
+
+    const toggleKeyBtn = this.getEl("instpdf-toggle-elsevier-key");
+    if (toggleKeyBtn) {
+      toggleKeyBtn.addEventListener("click", () => {
+        this.toggleApiKeyVisibility();
+      });
+    }
+
+    // Flush pending debounced saves before preferences window closes
     try {
       if (typeof window !== "undefined") {
-        window.addEventListener("beforeunload", function() { self.saveValues(); });
-        this._debug("已绑定 beforeunload");
+        window.addEventListener("beforeunload", () => this.saveValues());
       }
     } catch (e) {}
   }
 };
 
-// 暴露到当前窗口和主窗口
 if (typeof window !== "undefined") {
   window.InstPDF_PrefsUI = InstPDF_PrefsUI;
 }
-try {
-  var __mainWin = Services.wm.getMostRecentWindow("navigator:browser");
-  if (__mainWin) __mainWin.InstPDF_PrefsUI = InstPDF_PrefsUI;
-} catch (e) {}
 
-// 立即初始化（脚本加载完就执行，不等 onpaneload）
+// Auto-initialize safely across Zotero 7–10
 (function() {
-  var doInit = function() {
+  const doInit = () => {
     try {
       if (typeof InstPDF_PrefsUI !== "undefined") {
-        InstPDF_PrefsUI._debug("doInit 执行, readyState=" + document.readyState);
         InstPDF_PrefsUI.init();
       }
-    } catch (e) {
-      try {
-        var win = Services.wm.getMostRecentWindow("navigator:browser");
-        if (win && win.Zotero) win.Zotero.debug("[InstPDF-PrefsUI] doInit 异常: " + e);
-      } catch(ee) {}
-    }
+    } catch (e) {}
   };
+
   try {
-    InstPDF_PrefsUI._debug("自动初始化检查, readyState=" + document.readyState);
     if (document.readyState === "complete" || document.readyState === "interactive") {
-      window.setTimeout(doInit, 50);
+      window.setTimeout(doInit, 20);
     } else {
       document.addEventListener("DOMContentLoaded", doInit, { once: true });
       window.addEventListener("load", doInit, { once: true });
-      InstPDF_PrefsUI._debug("已绑定 DOMContentLoaded/load");
     }
-  } catch (e) {
-    try {
-      var win = Services.wm.getMostRecentWindow("navigator:browser");
-      if (win && win.Zotero) win.Zotero.debug("[InstPDF-PrefsUI] 初始化异常: " + e);
-    } catch(ee) {}
-  }
+  } catch (e) {}
 })();

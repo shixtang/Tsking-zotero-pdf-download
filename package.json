@@ -1,7 +1,7 @@
 {
   "name": "tsking-pdf-download",
-  "version": "1.0.3",
-  "description": "Zotero plugin for batch downloading PDFs via institutional access",
+  "version": "1.1.0",
+  "description": "Zotero 7–10 plugin for batch downloading PDFs via institutional access",
   "scripts": {
     "build": "node build.js"
   },

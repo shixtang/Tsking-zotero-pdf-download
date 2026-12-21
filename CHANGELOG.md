@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to **Tsking PDF Async Download** are documented in this file.
+
+## [1.1.0] - 2026-12-21
+
+### Zotero 7–10 Compatibility
+- Updated `manifest.json` compatibility bounds to `strict_min_version: "7.0"` and `strict_max_version: "10.*"`, and pointed `update_url` to the repository `update.json` (required by Zotero 10's manifest validator).
+- Rebuilt `bootstrap.js` with full Zotero 7–10 restartless lifecycle (`startup`, `onMainWindowLoad`, `onMainWindowUnload`, `shutdown`), multi-window support, isolated `Zotero.InstPDF` namespace, and clean teardown of `PreferencePanes`, `MenuManager`, and `chromeHandle`.
+- Added dual-stack context menu registration: native `Zotero.MenuManager.registerMenu` (`main/library/item`, `main/library/collection`) + Fluent `.ftl` localization (`locale/zh-CN/instpdf.ftl`, `locale/en-US/instpdf.ftl`) on Zotero 8–10, with automatic per-window XUL fallback on Zotero 7.
+- Migrated legacy synchronous XPCOM file streams to native async `IOUtils` / `PathUtils`, replaced `att.getFilePath()` with `att.getFilePathAsync()`, and replaced removed Bluebird `Zotero.Promise.delay` with native `sleep()`.
+- Fixed `ProgressWindow` icons across Zotero 7–10 by removing the deleted `chrome://zotero/skin/tick.png` asset.
+- Extracted Dark Mode–aware stylesheet `prefs.css` using CSS variables and `@media (prefers-color-scheme: dark)`.
+
+### Added & Improved
+- Added **PDF** mode to Elsevier (`10.1016`) actions (`xml` / `xmlmd` / `pdf`) and unified all batch downloads into a single `runBatch` engine with consistent retries, per-publisher rate limiting, 429/403 exponential cooldown, and accurate completion progress.
+- Improved CrossRef metadata enrichment: single-call fetch (no duplicate requests), fills missing `volume`, `issue`, `pages`, and JATS-cleaned abstracts (preserving chemical formulas like `CO2` / `CH4`) without overwriting existing non-empty fields.
+- Added native folder picker button (`filePicker.mjs` with fallback) for external output directory, cached rule count + one-click clear button, and Elsevier API Key visibility toggle in Preferences.
+- Upgraded collection prompt to 3-way confirmation (recursive / current-only / cancel) and deduplicated items across nested collections.
+- Upgraded `build.js` with manifest, JS syntax, and XHTML validation, automatic exclusion of non-runtime docs, and output archiving to `releases/tsking-pdf-download-v{version}.xpi`.
+
+### Fixed
+- Fixed `InstPDF_Prefs.setString` missing method that prevented caching auto-discovered publisher rules.
+- Fixed `Zotero.Prefs.get` second-argument misuse and added all missing defaults to `prefs.js`.
+- Fixed `retry = 0` being overwritten back to `1` in Preferences UI.
+- Fixed unsanitized filenames when saving to external output directory and restricted PDF renaming to only the newly imported attachment (with empty-separator collapsing and Group Library `libraryID` support).
+- Fixed modern RSC DOI year/journal decoding (e.g. `10.1039/D4CS...`) with `doi.org` parse fallback.
+- Fixed nested `<ce:section>` duplication and unescaped table pipes in Elsevier XML→Markdown conversion.
+
+---
+
+## [1.0.5 / v1.0.4 tag] - 2026-04-26
+- Applied CrossRef metadata before PDF filename generation and external directory export.
+- Added customizable PDF renaming template using full title and variables (`{year}`, `{volume}`, `{issue}`, `{pages}`, `{title}`, `{doi}`, `{authors}`).
+- Updated README with rename template documentation.
+
+## [1.0.2] - 2026-04-23
+- Added generic DOI resolver for unknown publishers and BMC (`10.1186`) support.
+- Fixed DOI normalization to strip `https://doi.org/` prefix and added missing `User-Agent` header in `downloadSingle`.
+
+## [1.0.0] - 2026-04-23
+- Initial release of Tsking PDF Async Download for Zotero 7 (institutional batch PDF download, Elsevier XML / XML→Markdown, CrossRef metadata, bilingual README).

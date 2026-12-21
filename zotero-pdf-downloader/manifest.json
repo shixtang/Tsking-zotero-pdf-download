@@ -1,9 +1,9 @@
 {
   "manifest_version": 2,
   "name": "Tsking-pdf-download",
-  "version": "1.0.5",
-  "description": "Batch download PDFs from institutional databases using DOI",
-  "homepage_url": "https://github.com",
+  "version": "1.1.0",
+  "description": "Batch download PDFs from institutional databases using DOI (Zotero 7–10)",
+  "homepage_url": "https://github.com/shixtang/Tsking-zotero-pdf-download",
   "author": "Institutional PDF Downloader",
   "icons": {
     "48": "chrome/content/icons/icon.png",
@@ -12,9 +12,9 @@
   "applications": {
     "zotero": {
       "id": "institutional-pdf-downloader@zotero.org",
-      "update_url": "https://example.com/update.json",
-      "strict_min_version": "6.999",
-      "strict_max_version": "9.9.*"
+      "update_url": "https://raw.githubusercontent.com/shixtang/Tsking-zotero-pdf-download/main/update.json",
+      "strict_min_version": "7.0",
+      "strict_max_version": "10.*"
     }
   }
 }

@@ -1,0 +1,186 @@
+#zotero-prefpane-instpdf {
+  --instpdf-surface: var(--material-sidepane, #f5f5f7);
+  --instpdf-border: var(--color-border, #d1d5db);
+  --instpdf-text: var(--fill-primary, #1f2937);
+  --instpdf-muted: var(--fill-secondary, #64748b);
+  --instpdf-input-bg: var(--material-control, #ffffff);
+  --instpdf-input-text: var(--fill-primary, #111827);
+  --instpdf-btn-bg: var(--material-button, #e5e7eb);
+  --instpdf-btn-hover: var(--fill-quarternary, #d1d5db);
+  --instpdf-btn-text: var(--fill-primary, #111827);
+  --instpdf-warn-bg: #fff7ed;
+  --instpdf-warn-border: #fed7aa;
+  --instpdf-warn-text: #9a3412;
+  --instpdf-badge-bg: #eef2ff;
+  --instpdf-badge-text: #3730a3;
+}
+
+@media (prefers-color-scheme: dark) {
+  #zotero-prefpane-instpdf {
+    --instpdf-surface: var(--material-sidepane, #262626);
+    --instpdf-border: var(--color-border, #404040);
+    --instpdf-text: var(--fill-primary, #f3f4f6);
+    --instpdf-muted: var(--fill-secondary, #a3a3a3);
+    --instpdf-input-bg: var(--material-control, #1a1a1a);
+    --instpdf-input-text: var(--fill-primary, #f3f4f6);
+    --instpdf-btn-bg: var(--material-button, #3a3a3a);
+    --instpdf-btn-hover: var(--fill-quarternary, #4b4b4b);
+    --instpdf-btn-text: var(--fill-primary, #f3f4f6);
+    --instpdf-warn-bg: #3b2614;
+    --instpdf-warn-border: #7c4a1d;
+    --instpdf-warn-text: #fdba74;
+    --instpdf-badge-bg: #1e293b;
+    --instpdf-badge-text: #93c5fd;
+  }
+}
+
+.instpdf-root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
+  padding: 8px 4px;
+  color: var(--instpdf-text);
+  box-sizing: border-box;
+}
+
+.instpdf-root *,
+.instpdf-root *::before,
+.instpdf-root *::after {
+  box-sizing: border-box;
+}
+
+.instpdf-group {
+  border: 1px solid var(--instpdf-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  background: var(--instpdf-surface);
+}
+
+.instpdf-group-title {
+  font-weight: 600;
+  font-size: 13.5px;
+  margin-bottom: 10px;
+  color: var(--instpdf-text);
+}
+
+.instpdf-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  flex-wrap: wrap;
+}
+
+.instpdf-row > label:first-child {
+  width: 132px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--instpdf-text);
+}
+
+.instpdf-row input[type="number"] {
+  width: 82px;
+  padding: 4px 7px;
+  border: 1px solid var(--instpdf-border);
+  border-radius: 4px;
+  background: var(--instpdf-input-bg);
+  color: var(--instpdf-input-text);
+  font-size: 12px;
+}
+
+.instpdf-row input[type="text"],
+.instpdf-row input[type="password"],
+.instpdf-row select {
+  flex: 1;
+  min-width: 200px;
+  padding: 4px 8px;
+  border: 1px solid var(--instpdf-border);
+  border-radius: 4px;
+  background: var(--instpdf-input-bg);
+  color: var(--instpdf-input-text);
+  font-size: 12px;
+}
+
+.instpdf-row select {
+  flex: 0 1 240px;
+}
+
+.instpdf-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--instpdf-border);
+  border-radius: 4px;
+  background: var(--instpdf-btn-bg);
+  color: var(--instpdf-btn-text);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.instpdf-btn:hover:not(:disabled) {
+  background: var(--instpdf-btn-hover);
+}
+
+.instpdf-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.instpdf-hint {
+  color: var(--instpdf-muted);
+  font-size: 11px;
+}
+
+.instpdf-desc {
+  color: var(--instpdf-muted);
+  font-size: 11.5px;
+  margin: 4px 0;
+  line-height: 1.5;
+}
+
+.instpdf-indent {
+  margin-left: 20px;
+}
+
+.instpdf-indent-label {
+  margin-left: 140px;
+}
+
+.instpdf-checkbox-row {
+  margin: 6px 0;
+  font-size: 12px;
+  color: var(--instpdf-text);
+}
+
+.instpdf-checkbox-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.instpdf-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 6px 20px;
+  flex-wrap: wrap;
+}
+
+.instpdf-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--instpdf-badge-bg);
+  color: var(--instpdf-badge-text);
+  font-size: 11px;
+}
+
+.instpdf-warn {
+  color: var(--instpdf-warn-text);
+  background: var(--instpdf-warn-bg);
+  border: 1px solid var(--instpdf-warn-border);
+  padding: 7px 10px;
+  border-radius: 6px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}

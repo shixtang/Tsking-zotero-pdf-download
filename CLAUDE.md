@@ -1,77 +1,44 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to coding agents when working with code in this repository.
 
 ## Project Overview
 
-This is a Zotero plugin (XPI format) for batch-downloading PDFs from institutional databases using DOI. It adds right-click menu items to Zotero items/collections and resolves PDF URLs via publisher-specific strategies.
+This is a **Zotero 7–10** bootstrapped plugin (XPI format, pure JS without TypeScript build overhead) for batch-downloading PDFs from institutional databases using DOI, plus Elsevier XML / XML→Markdown / PDF export.
 
 ## Build & Package
 
-There is no build system. The plugin is packaged manually:
-
 ```bash
-# From the zotero-pdf-downloader/ directory, create the XPI
-cd zotero-pdf-downloader
-zip -r ../tsking-pdf-download.xpi *
+npm run build
+# or
+node build.js
 ```
 
-Install in Zotero via Tools → Plugins → Install Plugin From File, then restart Zotero.
+`build.js` validates `manifest.json` compatibility fields, runs JS syntax checks (`vm.Script`) and XHTML well-formedness checks (`@xmldom/xmldom`), excludes non-runtime docs (`README.md`), and packs `zotero-pdf-downloader/` into `releases/tsking-pdf-download-v{version}.xpi`.
+
+Install in Zotero 7–10 via **Tools → Plugins → Install Plugin From File** (restartless lifecycle supported).
 
 ## Architecture
 
-### Entry Point
+### Entry Point (`zotero-pdf-downloader/bootstrap.js`)
 
-`bootstrap.js` is the plugin bootstrap. It:
-1. Waits for Zotero to initialize (`waitForZotero`).
-2. Registers the chrome content package and preferences pane.
-3. Loads core scripts into the **global scope of the main Zotero window** via `Services.scriptloader.loadSubScript(..., globalScope)`.
-4. Calls `InstPDF_Menu.init()` to register right-click menus.
+Follows the Zotero 7–10 restartless bootstrapped lifecycle:
+1. `startup({ id, version, resourceURI, rootURI })`: waits for `Zotero.initializationPromise`, registers chrome `content` and Fluent `locale` (`en-US`, `zh-CN`) via `aomStartup.registerChrome()`, loads core scripts into an isolated `pluginScope` (exposed at `Zotero.InstPDF`), registers the preferences pane (`prefs.xhtml`, `prefs-ui.js`, `prefs.css`), registers `Zotero.MenuManager` menus on Zotero 8–10, and attaches to any already-open main windows.
+2. `onMainWindowLoad({ window })` / `onMainWindowUnload({ window })`: idempotent per-window hooks (`WeakSet`) that inject `instpdf.ftl` via `window.MozXULElement.insertFTLIfNeeded("instpdf.ftl")`, expose compatibility globals, and attach/remove Zotero 7 XUL context menu fallbacks when `Zotero.MenuManager` is unavailable.
+3. `shutdown()`: unregisters `MenuManager` items, cleans up per-window fallbacks and globals, unregisters the preference pane (`Zotero.PreferencePanes.unregister`), deletes `Zotero.InstPDF`, and calls `chromeHandle.destruct()`.
 
-### Module Communication
+### Localization (`zotero-pdf-downloader/locale/`)
 
-All core scripts run in the main Zotero window's global scope and communicate via global variables:
+Fluent `.ftl` bundles live at `locale/en-US/instpdf.ftl` and `locale/zh-CN/instpdf.ftl`.
 
-- `InstPDF_Utils` — item selection, progress windows, PDF checks, `fetchWithTimeout`
-- `InstPDF_Prefs` — preference read/write wrapper around `Zotero.Prefs` / `Services.prefs`
-- `InstPDF_Core` — download orchestration, publisher resolution, rate-limiting, XML download
-- `InstPDF_XmlToMd` — Elsevier XML-to-Markdown converter (DOMParser-based)
-- `InstPDF_Menu` — XUL menu registration (item + collection context menus)
+### Core Modules (`zotero-pdf-downloader/chrome/content/scripts/core/`)
 
-### Download Pipeline
+- `utils.js` (`InstPDF_Utils`) — native async `sleep()` (no Bluebird), `IOUtils`/`PathUtils` file helpers (`writeBinaryFile`, `writeTextFile`, `isPdfFile`, `copyFileToDir`, `removeFileQuietly`), `filePicker.mjs` directory picker, Zotero 7–10 compatible `ProgressWindow` tracker (no removed `tick.png`), async `getFilePathAsync()` attachment helpers, deduplicated selection/collection traversal, `Zotero.HTTP.request` JSON helper.
+- `prefs-manager.js` (`InstPDF_Prefs`) — wrapper around `Zotero.Prefs` (`instpdf.` branch, reading default `prefs.js` values properly) with `get`, `getBool`, `getInt`, `getString`, `set`, `setString`, `setBool`, `setInt`, `clear`.
+- `xml-to-md.js` (`InstPDF_XmlToMd`) — Elsevier XML-to-Markdown converter using safe `DOMParser` lookup, numeric DOM node types, recursive direct-child `<ce:section>` traversal (preventing nested section duplication), and escaped GFM tables.
+- `institutional-pdf.js` (`InstPDF_Core`) — unified batch download engine (`runBatch`) supporting per-item routing (`elsevierAction`: `xml` / `xmlmd` / `pdf`), publisher resolution (`DEFAULT_PUBLISHERS` + modern RSC decoding + cached `discoveredPublishers`), non-destructive CrossRef metadata enrichment (including `volume`, `issue`, `pages`, and JATS-cleaned abstract), single-attachment sanitized PDF renaming, and async external directory export.
+- `menu.js` (`InstPDF_Menu`) — dual-stack menu registration: `Zotero.MenuManager.registerMenu` (`main/library/item`, `main/library/collection`) on Zotero 8–10, with per-window XUL fallback (`#zotero-itemmenu`, `#zotero-collectionmenu`) on Zotero 7.
 
-`institutional-pdf.js` defines `DEFAULT_PUBLISHERS`, a map of DOI prefix → publisher config. Each publisher has a `mode`:
+### Preferences (`prefs.xhtml`, `prefs.css`, `prefs-ui.js`, `prefs.js`)
 
-- `direct` — construct PDF URL from DOI, verify with HEAD request
-- `parse` — fetch article HTML, extract PDF URL via regex/meta rules, verify
-- `api` — use publisher API (currently only Elsevier with `X-ELS-APIKey`)
-
-`downloadSingle(item)` resolves the PDF URL, downloads to a temp file, validates the `%PDF-` header, and imports via `Zotero.Attachments.importFromFile()`. If the direct download fails, it retries with a `Referer` header.
-
-`batchDownload(items)` runs concurrent workers (default 2) with per-publisher delay multipliers and jitter. It tracks consecutive failures; on 429/403 it enters an exponential cooldown.
-
-### Preferences
-
-Preferences are stored under `extensions.zotero.instpdf.*` via `prefs.js` defaults and managed through `InstPDF_Prefs`. The UI lives in `prefs.xhtml` + `prefs-ui.js` and is registered via `Zotero.PreferencePanes.register()`.
-
-Key prefs: `concurrency`, `delayBetweenRequests`, `timeout`, `retry`, `skipExisting`, `elsevierApiKey`, `fetchMetadata`, `debug`.
-
-### Adding a Publisher
-
-Edit `DEFAULT_PUBLISHERS` in `chrome/content/scripts/core/institutional-pdf.js`. Fields:
-- `name`, `mode` (`direct`/`parse`/`api`), `rate` (`slow`/`normal`/`fast`)
-- For `direct`: `pdfUrl: (doi) => url`
-- For `parse`: `articleUrl: (doi) => url` plus HTML parse rules in `parsePdfUrlFromPage()`
-
-Parse rules are hardcoded regex/meta matches in `parsePdfUrlFromPage()` (rules 1–14), not the `parseRules` array mentioned in the README.
-
-### Elsevier XML Download & XML→Markdown
-
-The plugin provides two additional right-click actions for Elsevier (DOI prefix `10.1016`) items:
-
-1. **Download Elsevier XML** — calls `api.elsevier.com` with `?httpAccept=text/xml`, saves the response as a `.xml` attachment via `Zotero.Attachments.importFromFile()`.
-2. **Download Elsevier XML → Markdown** — downloads XML, then converts it to Markdown using `InstPDF_XmlToMd.elsevierToMarkdown()` and saves as a `.md` attachment.
-
-Both actions are fully asynchronous with the same concurrency/delay/rate-limiting model as PDF downloads. They filter non-Elsevier items automatically and report them as skipped.
-
-`InstPDF_XmlToMd` is a DOMParser-based reimplementation of the Python `Elsevier_Parser` from `xml_md_parser.py`. It uses `getElementsByTagNameNS` with Elsevier namespaces (`http://www.elsevier.com/xml/common/dtd`, `http://www.elsevier.com/xml/common/cals/dtd`) to extract title, abstract, sections, paragraphs, and tables into GitHub-flavored Markdown.
+All default preferences are declared in `zotero-pdf-downloader/prefs.js` under `extensions.zotero.instpdf.*`. `prefs.css` supports Zotero Light & Dark Mode via CSS variables + `prefers-color-scheme: dark`. `prefs-ui.js` handles debounced saving, `retry = 0` support, native directory browsing, API key visibility toggle, and discovered-rule cache clearing.
