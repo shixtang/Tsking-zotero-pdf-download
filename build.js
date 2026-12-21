@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const crypto = require('crypto');
 const AdmZip = require('adm-zip');
 
 const srcDir = path.join(__dirname, 'zotero-pdf-downloader');
@@ -122,6 +123,34 @@ for (const file of filesToPack) {
 }
 zip.writeZip(outFile);
 
-const sizeKB = (fs.statSync(outFile).size / 1024).toFixed(1);
+// 4. Sync update.json for Zotero auto-updates (AddonUpdateChecker schema)
+const xpiBuf = fs.readFileSync(outFile);
+const sha256 = crypto.createHash('sha256').update(xpiBuf).digest('hex');
+const repoUrl = (manifest.homepage_url || 'https://github.com/shixtang/Tsking-zotero-pdf-download').replace(/\/+$/, '');
+const xpiFileName = path.basename(outFile);
+const updateManifest = {
+  addons: {
+    [zoteroApp.id]: {
+      updates: [
+        {
+          version,
+          update_link: `${repoUrl}/releases/download/v${version}/${xpiFileName}`,
+          update_hash: `sha256:${sha256}`,
+          applications: {
+            zotero: {
+              strict_min_version: zoteroApp.strict_min_version,
+              strict_max_version: zoteroApp.strict_max_version
+            }
+          }
+        }
+      ]
+    }
+  }
+};
+const updateJsonPath = path.join(__dirname, 'update.json');
+fs.writeFileSync(updateJsonPath, JSON.stringify(updateManifest, null, 2) + '\n', 'utf8');
+
+const sizeKB = (xpiBuf.length / 1024).toFixed(1);
 console.log(`Validated ${filesToPack.length} file(s) for Zotero ${zoteroApp.strict_min_version} – ${zoteroApp.strict_max_version}`);
-console.log(`Packed: ${outFile} (${sizeKB} KB)`);
+console.log(`Packed: ${outFile} (${sizeKB} KB, sha256:${sha256})`);
+console.log(`Updated: ${updateJsonPath}`);
