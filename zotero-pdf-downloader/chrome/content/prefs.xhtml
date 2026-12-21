@@ -96,11 +96,20 @@
       </html:div>
 
       <html:div class="instpdf-row">
+        <html:label for="instpdf-elsevier-insttoken">Elsevier InstToken:</html:label>
+        <html:input type="password" id="instpdf-elsevier-insttoken" placeholder="可选：X-ELS-Insttoken（校外授权）"/>
+        <html:button type="button" id="instpdf-toggle-elsevier-insttoken" class="instpdf-btn">显示</html:button>
+      </html:div>
+      <html:div class="instpdf-desc instpdf-indent-label">
+        校园网/机构 VPN 下可留空；校外使用 Elsevier 全文 API 时填写机构颁发的 InstToken。
+      </html:div>
+
+      <html:div class="instpdf-row">
         <html:label for="instpdf-elsevier-action">Elsevier 处理方式:</html:label>
         <html:select id="instpdf-elsevier-action">
-          <html:option value="xml">下载 XML</html:option>
+          <html:option value="xml">下载 XML（view=FULL 全文）</html:option>
           <html:option value="xmlmd">下载 XML → Markdown</html:option>
-          <html:option value="pdf">下载 PDF（API 优先，失败回退页面解析）</html:option>
+          <html:option value="pdf">下载 PDF（机构版权站内自动获取，不跳外部浏览器）</html:option>
         </html:select>
         <html:span class="instpdf-hint">仅作用于 DOI 前缀为 10.1016 的文献</html:span>
       </html:div>

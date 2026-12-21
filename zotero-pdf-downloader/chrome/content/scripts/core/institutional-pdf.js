@@ -906,107 +906,227 @@ var InstPDF_Core = (() => {
     }
   }
 
-  // ===== Elsevier API PDF 下载 =====
+  // ===== Elsevier 请求头与 PII 元信息 =====
+  function getElsevierHeaders(acceptHeader) {
+    const apiKey = InstPDF_Prefs.getString("elsevierApiKey", "").trim();
+    const instToken = InstPDF_Prefs.getString("elsevierInstToken", "").trim();
+    const headers = {
+      "Accept": acceptHeader,
+      "User-Agent": getUserAgent()
+    };
+    if (apiKey) headers["X-ELS-APIKey"] = apiKey;
+    if (instToken) headers["X-ELS-Insttoken"] = instToken;
+    return headers;
+  }
+
+  function extractPiiFromUrl(url) {
+    if (!url) return null;
+    const m = String(url).match(/\/pii\/([A-Za-z0-9]+)/i);
+    return m ? m[1] : null;
+  }
+
+  async function fetchElsevierArticleInfo(item, doi) {
+    const info = {
+      pii: extractPiiFromUrl(item?.getField?.("url")),
+      scidirUrl: null,
+      isOpenAccess: false
+    };
+    if (info.pii) {
+      info.scidirUrl = `https://www.sciencedirect.com/science/article/pii/${info.pii}`;
+    }
+
+    const apiKey = InstPDF_Prefs.getString("elsevierApiKey", "").trim();
+    if (!apiKey || !doi) return info;
+
+    try {
+      const metaUrl = `https://api.elsevier.com/content/article/doi/${encodeURIComponent(doi)}?httpAccept=application/json&view=META`;
+      const resp = await Zotero.HTTP.request("GET", metaUrl, {
+        headers: getElsevierHeaders("application/json"),
+        timeout: InstPDF_Prefs.getInt("timeout", 30000),
+        responseType: "text"
+      });
+      if (resp.status === 200 && resp.responseText) {
+        const parsed = JSON.parse(resp.responseText);
+        const core = parsed?.["full-text-retrieval-response"]?.coredata || {};
+        if (core.openaccess === "1" || core.openaccess === 1 || core.openaccess === true) {
+          info.isOpenAccess = true;
+        }
+        const links = Array.isArray(core.link) ? core.link : core.link ? [core.link] : [];
+        for (const l of links) {
+          const rel = l?.["@rel"] || l?.rel;
+          const href = l?.["@href"] || l?.href;
+          if (rel === "scidir" && href) {
+            info.scidirUrl = href;
+            const fromHref = extractPiiFromUrl(href);
+            if (fromHref) info.pii = fromHref;
+          }
+        }
+        if (!info.pii && core.pii) {
+          info.pii = String(core.pii).replace(/[^A-Za-z0-9]/g, "");
+          if (info.pii) {
+            info.scidirUrl = `https://www.sciencedirect.com/science/article/pii/${info.pii}`;
+          }
+        }
+      }
+    } catch (e) {
+      debug(`Elsevier 元信息/PII 获取失败: ${e.message || e}`);
+    }
+
+    return info;
+  }
+
+  async function finalizeImportedPdfAttachment(item, doi, attachment, sourceLabel) {
+    await fetchAndApplyMetadata(item);
+    const { renameEnabled, safeFileName } = buildPdfFilename(item, doi);
+
+    if (renameEnabled && attachment) {
+      await renameSingleAttachment(attachment, safeFileName);
+    }
+
+    const storedPath = await InstPDF_Utils.getAttachmentFilePath(attachment);
+    if (storedPath) {
+      await saveToExternalDir(storedPath, "pdf", safeFileName);
+    }
+
+    return { success: true, item, source: sourceLabel, attachmentId: attachment?.id };
+  }
+
+  // ===== Elsevier 完整 PDF 下载（OA/授权 API → Zotero 站内 ScienceDirect 直下 → Zotero 原生查找，绝不跳转外部浏览器） =====
   async function downloadElsevierViaAPI(item, doi) {
     const apiKey = InstPDF_Prefs.getString("elsevierApiKey", "").trim();
-    debug(`Elsevier API Key 状态: ${apiKey ? "已配置 (长度" + apiKey.length + ")" : "未配置"}`);
-    if (!apiKey) return null;
-
+    const articleInfo = await fetchElsevierArticleInfo(item, doi);
     const tmpPath = makeUniqueTempPath(`elsevier-${doi || item.id}`, ".pdf");
 
     try {
-      debug(`尝试 Elsevier API PDF: ${doi}`);
-      const apiUrl = `https://api.elsevier.com/content/article/doi/${encodeURIComponent(doi)}?httpAccept=application/pdf`;
-
-      const resp = await Zotero.HTTP.request("GET", apiUrl, {
-        headers: {
-          "X-ELS-APIKey": apiKey,
-          "Accept": "application/pdf",
-          "User-Agent": getUserAgent()
-        },
-        timeout: InstPDF_Prefs.getInt("timeout", 30000),
-        responseType: "arraybuffer"
-      });
-      debug(`Elsevier API 响应状态: ${resp.status}`);
-
-      if (resp.status === 429 || resp.status === 403) {
-        const err = new Error(`HTTP ${resp.status}`);
-        throw err;
-      }
-      if (resp.status !== 200) {
-        throw new Error(`HTTP ${resp.status}`);
-      }
-
-      const buf = resp.response;
-      if (!buf || buf.byteLength < 1024) {
-        throw new Error("响应过小，可能不是 PDF");
-      }
-
-      await InstPDF_Utils.writeBinaryFile(tmpPath, buf);
-
-      if (!(await InstPDF_Utils.isPdfFile(tmpPath))) {
-        debug("Elsevier API 返回的内容不是有效 PDF");
-        return null;
-      }
-
-      const fileSizeBytes = await InstPDF_Utils.getFileSize(tmpPath);
-      const fileSizeKB = fileSizeBytes / 1024;
-      debug(`Elsevier API: 文件大小 ${fileSizeKB.toFixed(1)} KB`);
-
-      // 检测是否是预览版（通常仅前 1-2 页）
-      if (fileSizeKB < 300) {
-        debug("Elsevier API 返回的可能是预览版（文件过小）");
-        const articleUrl = `https://doi.org/${doi}`;
+      // 1. 若配置了 API Key，先尝试 Elsevier API PDF（对 OA 或已开通 TDM-PDF 的机构极快）
+      if (apiKey) {
         try {
-          Zotero.launchURL(articleUrl);
-          debug(`已打开浏览器: ${articleUrl}`);
+          debug(`尝试 Elsevier API PDF: ${doi}`);
+          const apiUrl = `https://api.elsevier.com/content/article/doi/${encodeURIComponent(doi)}?httpAccept=application/pdf`;
+          const resp = await Zotero.HTTP.request("GET", apiUrl, {
+            headers: getElsevierHeaders("application/pdf"),
+            timeout: InstPDF_Prefs.getInt("timeout", 30000),
+            responseType: "arraybuffer"
+          });
+          debug(`Elsevier API PDF 响应状态: ${resp.status}`);
+
+          if (resp.status === 429 || resp.status === 403) {
+            throw new Error(`HTTP ${resp.status}`);
+          }
+          if (resp.status === 200 && resp.response && resp.response.byteLength >= 1024) {
+            await InstPDF_Utils.writeBinaryFile(tmpPath, resp.response);
+            if (await InstPDF_Utils.isPdfFile(tmpPath)) {
+              const sizeKB = (await InstPDF_Utils.getFileSize(tmpPath)) / 1024;
+              const pageCount = await InstPDF_Utils.estimatePdfPageCount(tmpPath);
+              debug(`Elsevier API PDF: ${sizeKB.toFixed(1)} KB, 估算页数=${pageCount}, OA=${articleInfo.isOpenAccess}`);
+
+              // 仅在确认为完整 PDF（OA、>=300KB 或多页）时采纳；否则丢弃 1 页预览版并转入站内机构直下
+              if (articleInfo.isOpenAccess || sizeKB >= 300 || pageCount >= 2) {
+                await fetchAndApplyMetadata(item);
+                const { renameEnabled, safeFileName, attachmentTitle } = buildPdfFilename(item, doi);
+                await saveToExternalDir(tmpPath, "pdf", safeFileName);
+                const attachment = await Zotero.Attachments.importFromFile({
+                  file: tmpPath,
+                  parentItemID: item.id,
+                  libraryID: item.libraryID,
+                  title: attachmentTitle
+                });
+                if (renameEnabled && attachment) {
+                  await renameSingleAttachment(attachment, safeFileName);
+                }
+                debug(`Elsevier API 完整 PDF 下载成功: ${doi}`);
+                return { success: true, item, source: "Elsevier API", attachmentId: attachment?.id };
+              }
+
+              debug("Elsevier API 仅返回 1 页预览版，丢弃并自动切换 Zotero 站内 ScienceDirect 完整 PDF 下载");
+              await InstPDF_Utils.removeFileQuietly(tmpPath);
+            } else {
+              await InstPDF_Utils.removeFileQuietly(tmpPath);
+            }
+          }
         } catch (e) {
-          debug(`打开浏览器失败: ${e.message || e}`);
+          debug(`Elsevier API PDF 尝试未成功: ${e.message || e}`);
+          await InstPDF_Utils.removeFileQuietly(tmpPath);
+          if (isRateLimitError(e)) {
+            _consecutiveFailures++;
+            const cooldownSeconds = Math.min(30 * Math.pow(2, _consecutiveFailures - 1), 300);
+            enterCooldown(cooldownSeconds);
+            return {
+              success: false,
+              item,
+              error: `Elsevier API 被限流 (${e.message || e})，冷却 ${cooldownSeconds}s`,
+              source: "Elsevier API",
+              rateLimited: true
+            };
+          }
         }
-        return {
-          success: false,
-          item,
-          error: "Elsevier API 仅返回预览版，已打开文章页供手动下载（或切换为 XML 模式）。",
-          source: "Elsevier API",
-          needsManualDownload: true
-        };
       }
 
-      // 先补全元数据，用于生成文件名和标题（仅请求一次 CrossRef）
-      await fetchAndApplyMetadata(item);
+      // 2. Zotero 10+ 原生站内 BrowserRequest / downloadFile 直下 ScienceDirect 完整 PDF（利用机构版权 IP，不跳外部浏览器）
+      if (articleInfo.pii) {
+        const sdArticleUrl = articleInfo.scidirUrl || `https://www.sciencedirect.com/science/article/pii/${articleInfo.pii}`;
+        const sdPdfUrl = `https://www.sciencedirect.com/science/article/pii/${articleInfo.pii}/pdfft?isDTMRedir=true&download=true`;
+        debug(`尝试 Zotero 站内下载 ScienceDirect 完整 PDF: ${sdPdfUrl}`);
 
-      const { renameEnabled, safeFileName, attachmentTitle } = buildPdfFilename(item, doi);
+        let sdDownloaded = false;
+        if (typeof Zotero !== "undefined" && Zotero.BrowserRequest && typeof Zotero.BrowserRequest.downloadPDF === "function") {
+          try {
+            await Zotero.BrowserRequest.downloadPDF(sdPdfUrl, tmpPath, { shouldDisplayCaptcha: true });
+            sdDownloaded = await InstPDF_Utils.isPdfFile(tmpPath);
+          } catch (e) {
+            debug(`Zotero.BrowserRequest.downloadPDF 失败: ${e.message || e}`);
+            await InstPDF_Utils.removeFileQuietly(tmpPath);
+          }
+        } else if (typeof Zotero !== "undefined" && Zotero.Attachments && typeof Zotero.Attachments.downloadFile === "function") {
+          try {
+            await Zotero.Attachments.downloadFile(sdPdfUrl, tmpPath, {
+              enforceFileType: true,
+              shouldDisplayCaptcha: true,
+              referrer: sdArticleUrl
+            });
+            sdDownloaded = await InstPDF_Utils.isPdfFile(tmpPath);
+          } catch (e) {
+            debug(`Zotero.Attachments.downloadFile 失败: ${e.message || e}`);
+            await InstPDF_Utils.removeFileQuietly(tmpPath);
+          }
+        }
 
-      // 保存到外部输出目录（已净化文件名）
-      await saveToExternalDir(tmpPath, "pdf", safeFileName);
-
-      const attachment = await Zotero.Attachments.importFromFile({
-        file: tmpPath,
-        parentItemID: item.id,
-        libraryID: item.libraryID,
-        title: attachmentTitle
-      });
-
-      if (renameEnabled && attachment) {
-        await renameSingleAttachment(attachment, safeFileName);
+        if (sdDownloaded) {
+          await fetchAndApplyMetadata(item);
+          const { renameEnabled, safeFileName, attachmentTitle } = buildPdfFilename(item, doi);
+          await saveToExternalDir(tmpPath, "pdf", safeFileName);
+          const attachment = await Zotero.Attachments.importFromFile({
+            file: tmpPath,
+            parentItemID: item.id,
+            libraryID: item.libraryID,
+            title: attachmentTitle
+          });
+          if (renameEnabled && attachment) {
+            await renameSingleAttachment(attachment, safeFileName);
+          }
+          debug(`ScienceDirect 站内完整 PDF 下载成功: ${doi}`);
+          return { success: true, item, source: "ScienceDirect (Zotero 站内)", attachmentId: attachment?.id };
+        }
       }
 
-      debug(`Elsevier API 下载成功: ${doi}`);
-      return { success: true, item, source: "Elsevier API", attachmentId: attachment?.id };
-    } catch (e) {
-      debug(`Elsevier API 失败: ${e.message || e}`);
-      if (isRateLimitError(e)) {
-        _consecutiveFailures++;
-        const cooldownSeconds = Math.min(30 * Math.pow(2, _consecutiveFailures - 1), 300);
-        enterCooldown(cooldownSeconds);
-        return {
-          success: false,
-          item,
-          error: `Elsevier API 被限流 (${e.message || e})，冷却 ${cooldownSeconds}s`,
-          source: "Elsevier API",
-          rateLimited: true
-        };
+      // 3. 回退到 Zotero 7–10 原生「查找可用文件/PDF」（使用内置 ScienceDirect 翻译器 + 机构 IP + 站内验证码窗）
+      const nativeFinder =
+        typeof Zotero !== "undefined" && Zotero.Attachments
+          ? Zotero.Attachments.addAvailableFile || Zotero.Attachments.addAvailablePDF
+          : null;
+      if (typeof nativeFinder === "function") {
+        try {
+          debug(`尝试 Zotero 内置查找可用 PDF: ${doi}`);
+          const nativeAtt = await nativeFinder.call(Zotero.Attachments, item);
+          if (nativeAtt && nativeAtt.attachmentContentType === "application/pdf") {
+            debug(`Zotero 内置查找 PDF 成功: ${doi}`);
+            return await finalizeImportedPdfAttachment(item, doi, nativeAtt, "ScienceDirect (Zotero 内置查找)");
+          }
+        } catch (e) {
+          debug(`Zotero 内置查找 PDF 失败: ${e.message || e}`);
+        }
       }
+
       return null;
     } finally {
       await InstPDF_Utils.removeFileQuietly(tmpPath);
@@ -1219,17 +1339,13 @@ var InstPDF_Core = (() => {
 
     await waitCooldown();
 
-    const apiUrl = `https://api.elsevier.com/content/article/doi/${encodeURIComponent(doi)}?httpAccept=text/xml`;
+    const apiUrl = `https://api.elsevier.com/content/article/doi/${encodeURIComponent(doi)}?httpAccept=text/xml&view=FULL`;
     const tmpPath = makeUniqueTempPath(`xml-${doi}`, ".xml");
 
     try {
-      debug(`下载 XML: ${doi}`);
+      debug(`下载 XML (view=FULL): ${doi}`);
       const resp = await Zotero.HTTP.request("GET", apiUrl, {
-        headers: {
-          "X-ELS-APIKey": apiKey,
-          "Accept": "text/xml",
-          "User-Agent": getUserAgent()
-        },
+        headers: getElsevierHeaders("text/xml"),
         timeout: InstPDF_Prefs.getInt("timeout", 30000),
         responseType: "text"
       });
@@ -1244,6 +1360,9 @@ var InstPDF_Core = (() => {
       const xmlContent = resp.responseText;
       if (!xmlContent || xmlContent.length < 100) {
         return { success: false, item, error: "XML 内容过短", source: "Elsevier XML" };
+      }
+      if (!/<(?:ce:)?sections\b|<body\b/i.test(xmlContent)) {
+        debug(`警告: Elsevier XML 可能仅含元数据/摘要（未检测到正文 sections），请确认校园网 IP 或 InstToken 权限: ${doi}`);
       }
 
       await fetchAndApplyMetadata(item);

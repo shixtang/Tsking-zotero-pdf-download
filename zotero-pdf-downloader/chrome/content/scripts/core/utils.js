@@ -465,6 +465,45 @@ var InstPDF_Utils = (() => {
     }
   }
 
+  // Estimate PDF page count from raw bytes (distinguishes 1-page publisher previews from real PDFs)
+  async function estimatePdfPageCount(filePath) {
+    try {
+      const io = getIOUtils();
+      let bytes = null;
+      if (io && typeof io.read === "function") {
+        bytes = await io.read(filePath, { maxBytes: 512 * 1024 });
+      }
+      if (!bytes || bytes.length < 16) return 0;
+
+      let text = "";
+      if (typeof TextDecoder === "function") {
+        text = new TextDecoder("latin1").decode(bytes);
+      } else {
+        const chunks = [];
+        for (let i = 0; i < bytes.length; i += 8192) {
+          chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, i + 8192)));
+        }
+        text = chunks.join("");
+      }
+
+      // Check /Count N inside /Type /Pages dictionary first (works even for compressed streams)
+      let maxCount = 0;
+      const pagesDictRegex = /\/Type\s*\/Pages\b[\s\S]{0,200}?\/Count\s+(\d+)/g;
+      let m;
+      while ((m = pagesDictRegex.exec(text)) !== null) {
+        const n = parseInt(m[1], 10);
+        if (!Number.isNaN(n) && n > maxCount) maxCount = n;
+      }
+      if (maxCount > 0) return maxCount;
+
+      // Fallback: count individual /Type /Page objects (excluding /Pages)
+      const pageMatches = text.match(/\/Type\s*\/Page(?!s)\b/g);
+      return pageMatches ? pageMatches.length : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
   async function removeFileQuietly(filePath) {
     if (!filePath) return;
     try {
@@ -622,6 +661,7 @@ var InstPDF_Utils = (() => {
     writeTextFile,
     getFileSize,
     isPdfFile,
+    estimatePdfPageCount,
     removeFileQuietly,
     copyFileToDir,
     pickDirectory,

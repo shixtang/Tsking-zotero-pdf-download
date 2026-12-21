@@ -124,6 +124,9 @@ var InstPDF_PrefsUI = {
     el = this.getEl("instpdf-elsevier-key");
     if (el) el.value = this.getPref("elsevierApiKey", "");
 
+    el = this.getEl("instpdf-elsevier-insttoken");
+    if (el) el.value = this.getPref("elsevierInstToken", "");
+
     el = this.getEl("instpdf-fetch-metadata");
     if (el) el.checked = Boolean(this.getPref("fetchMetadata", true));
 
@@ -192,6 +195,9 @@ var InstPDF_PrefsUI = {
 
     el = this.getEl("instpdf-elsevier-key");
     if (el) this.setPref("elsevierApiKey", (el.value || "").trim());
+
+    el = this.getEl("instpdf-elsevier-insttoken");
+    if (el) this.setPref("elsevierInstToken", (el.value || "").trim());
 
     el = this.getEl("instpdf-fetch-metadata");
     if (el) this.setPref("fetchMetadata", Boolean(el.checked));
@@ -282,9 +288,9 @@ var InstPDF_PrefsUI = {
     }
   },
 
-  toggleApiKeyVisibility: function() {
-    const input = this.getEl("instpdf-elsevier-key");
-    const btn = this.getEl("instpdf-toggle-elsevier-key");
+  toggleSecretVisibility: function(inputId, btnId) {
+    const input = this.getEl(inputId);
+    const btn = this.getEl(btnId);
     if (!input || !btn) return;
     if (input.type === "password") {
       input.type = "text";
@@ -293,6 +299,14 @@ var InstPDF_PrefsUI = {
       input.type = "password";
       btn.textContent = "显示";
     }
+  },
+
+  toggleApiKeyVisibility: function() {
+    this.toggleSecretVisibility("instpdf-elsevier-key", "instpdf-toggle-elsevier-key");
+  },
+
+  toggleInstTokenVisibility: function() {
+    this.toggleSecretVisibility("instpdf-elsevier-insttoken", "instpdf-toggle-elsevier-insttoken");
   },
 
   bindEvents: function() {
@@ -323,6 +337,7 @@ var InstPDF_PrefsUI = {
     const textIds = [
       "instpdf-useragent",
       "instpdf-elsevier-key",
+      "instpdf-elsevier-insttoken",
       "instpdf-rename-pdf-template",
       "instpdf-output-dir-path"
     ];
@@ -353,6 +368,13 @@ var InstPDF_PrefsUI = {
     if (toggleKeyBtn) {
       toggleKeyBtn.addEventListener("click", () => {
         this.toggleApiKeyVisibility();
+      });
+    }
+
+    const toggleTokenBtn = this.getEl("instpdf-toggle-elsevier-insttoken");
+    if (toggleTokenBtn) {
+      toggleTokenBtn.addEventListener("click", () => {
+        this.toggleInstTokenVisibility();
       });
     }
 

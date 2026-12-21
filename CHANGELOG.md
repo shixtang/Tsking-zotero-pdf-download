@@ -2,6 +2,16 @@
 
 All notable changes to **Tsking PDF Async Download** are documented in this file.
 
+## [1.1.2] - 2026-12-21
+
+### Elsevier Enhancements
+- **Full-text XML (`view=FULL`) + `X-ELS-Insttoken` support**: added optional `Elsevier InstToken` preference (`extensions.zotero.instpdf.elsevierInstToken`) with masked input and show/hide toggle in Preferences, and appended `view=FULL` to Elsevier XML retrieval requests.
+- **Eliminated forced external browser redirect for Elsevier PDFs**:
+  - Added PDF page-count estimation (`estimatePdfPageCount`) to accurately detect 1-page Elsevier API previews instead of rejecting short multi-page PDFs solely by file size.
+  - When Elsevier API returns only a 1-page preview on an institutionally subscribed network, the plugin no longer calls `Zotero.launchURL()` to jump to an external browser; instead it retrieves the official ScienceDirect PII via Elsevier Meta API and downloads the full PDF in-Zotero via Zotero 10's native `Zotero.BrowserRequest.downloadPDF()` (hidden browser + in-Zotero captcha viewer fallback) and Zotero 7–10's built-in `Zotero.Attachments.addAvailableFile` / `addAvailablePDF`, preserving metadata enrichment, template renaming, and external directory export.
+
+---
+
 ## [1.1.1] - 2026-12-21
 
 ### Fixed

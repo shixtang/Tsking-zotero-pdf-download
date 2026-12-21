@@ -7,6 +7,7 @@ pref("extensions.zotero.instpdf.userAgent", "Mozilla/5.0 (Windows NT 10.0; Win64
 pref("extensions.zotero.instpdf.publishers", "{}");
 pref("extensions.zotero.instpdf.debug", false);
 pref("extensions.zotero.instpdf.elsevierApiKey", "");
+pref("extensions.zotero.instpdf.elsevierInstToken", "");
 pref("extensions.zotero.instpdf.elsevierAction", "xml");
 pref("extensions.zotero.instpdf.fetchMetadata", true);
 pref("extensions.zotero.instpdf.renamePdf", true);

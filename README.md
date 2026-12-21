@@ -68,7 +68,8 @@ Open **Edit → Settings / Preferences → Tsking PDF Async Download** to config
 | Rename template | Template, e.g. `{year}-{volume}-{issue}-{pages}-{title}` | `{year}-{volume}-{issue}-{pages}-{title}` |
 | Generic resolver | Auto-resolve unknown publishers via doi.org + clear cache button | ✓ |
 | Elsevier API Key | Your Elsevier `X-ELS-APIKey` (masked input with show/hide toggle) | — |
-| Elsevier action | `xml`, `xmlmd`, or `pdf` | `xml` |
+| Elsevier InstToken | Optional `X-ELS-Insttoken` for off-campus entitled full-text XML access | — |
+| Elsevier action | `xml` (`view=FULL`), `xmlmd`, or `pdf` (in-Zotero full PDF via ScienceDirect, no external browser hijack) | `xml` |
 | Output directory | External save location with native Browse button (optional) | — |
 | User-Agent | Custom User-Agent string | Chrome 131 |
 | Debug | Enable debug logging | — |
