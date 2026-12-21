@@ -269,13 +269,17 @@ var InstPDF_Core = (() => {
       m = html.match(/href\s*=\s*["'](https?:\/\/[^"']+\.pdf[^"']*)["']/i);
       if (m) return m[1];
 
-      // 规则7: Elsevier PII
-      const piiMatch =
-        html.match(/\/article\/pii\/([A-Z0-9]+)/i) ||
-        html.match(/pii["']?\s*[:=]\s*["']?([A-Z0-9]+)/i);
-      if (piiMatch) {
-        const pii = piiMatch[1];
-        return `https://www.sciencedirect.com/science/article/pii/${pii}`;
+      // 规则7: ScienceDirect 页面 JSON 中的带签名 pdfDownload (含 md5 & pid，避免 CPE00001)
+      const sdJsonMatch = html.match(/<script[^>]*type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/i);
+      if (sdJsonMatch && sdJsonMatch[1]) {
+        try {
+          const sdJson = JSON.parse(sdJsonMatch[1]);
+          const um = sdJson?.article?.pdfDownload?.urlMetadata;
+          if (um && um.path && um.pdfExtension && um.pii && um.queryParams?.md5 && um.queryParams?.pid) {
+            const signedPath = `/${um.path}/${um.pii}${um.pdfExtension}?md5=${um.queryParams.md5}&pid=${um.queryParams.pid}&isDTMRedir=Y`;
+            return resolveUrl(signedPath, baseUrl || "https://www.sciencedirect.com");
+          }
+        } catch (e) {}
       }
 
       // 规则8: 任何包含 /pdf/ 的链接
@@ -1062,61 +1066,15 @@ var InstPDF_Core = (() => {
         }
       }
 
-      // 2. Zotero 10+ 原生站内 BrowserRequest / downloadFile 直下 ScienceDirect 完整 PDF（利用机构版权 IP，不跳外部浏览器）
-      if (articleInfo.pii) {
-        const sdArticleUrl = articleInfo.scidirUrl || `https://www.sciencedirect.com/science/article/pii/${articleInfo.pii}`;
-        const sdPdfUrl = `https://www.sciencedirect.com/science/article/pii/${articleInfo.pii}/pdfft?isDTMRedir=true&download=true`;
-        debug(`尝试 Zotero 站内下载 ScienceDirect 完整 PDF: ${sdPdfUrl}`);
-
-        let sdDownloaded = false;
-        if (typeof Zotero !== "undefined" && Zotero.BrowserRequest && typeof Zotero.BrowserRequest.downloadPDF === "function") {
-          try {
-            await Zotero.BrowserRequest.downloadPDF(sdPdfUrl, tmpPath, { shouldDisplayCaptcha: true });
-            sdDownloaded = await InstPDF_Utils.isPdfFile(tmpPath);
-          } catch (e) {
-            debug(`Zotero.BrowserRequest.downloadPDF 失败: ${e.message || e}`);
-            await InstPDF_Utils.removeFileQuietly(tmpPath);
-          }
-        } else if (typeof Zotero !== "undefined" && Zotero.Attachments && typeof Zotero.Attachments.downloadFile === "function") {
-          try {
-            await Zotero.Attachments.downloadFile(sdPdfUrl, tmpPath, {
-              enforceFileType: true,
-              shouldDisplayCaptcha: true,
-              referrer: sdArticleUrl
-            });
-            sdDownloaded = await InstPDF_Utils.isPdfFile(tmpPath);
-          } catch (e) {
-            debug(`Zotero.Attachments.downloadFile 失败: ${e.message || e}`);
-            await InstPDF_Utils.removeFileQuietly(tmpPath);
-          }
-        }
-
-        if (sdDownloaded) {
-          await fetchAndApplyMetadata(item);
-          const { renameEnabled, safeFileName, attachmentTitle } = buildPdfFilename(item, doi);
-          await saveToExternalDir(tmpPath, "pdf", safeFileName);
-          const attachment = await Zotero.Attachments.importFromFile({
-            file: tmpPath,
-            parentItemID: item.id,
-            libraryID: item.libraryID,
-            title: attachmentTitle
-          });
-          if (renameEnabled && attachment) {
-            await renameSingleAttachment(attachment, safeFileName);
-          }
-          debug(`ScienceDirect 站内完整 PDF 下载成功: ${doi}`);
-          return { success: true, item, source: "ScienceDirect (Zotero 站内)", attachmentId: attachment?.id };
-        }
-      }
-
-      // 3. 回退到 Zotero 7–10 原生「查找可用文件/PDF」（使用内置 ScienceDirect 翻译器 + 机构 IP + 站内验证码窗）
+      // 2. 委托 Zotero 7–10 原生「查找可用文件/PDF」
+      //    （自动走官方 ScienceDirect.js 翻译器提取带 md5 + pid 的签名 PDF 链接，避免裸 /pdfft 触发 CPE00001，同时自动检查 OA 副本）
       const nativeFinder =
         typeof Zotero !== "undefined" && Zotero.Attachments
           ? Zotero.Attachments.addAvailableFile || Zotero.Attachments.addAvailablePDF
           : null;
       if (typeof nativeFinder === "function") {
         try {
-          debug(`尝试 Zotero 内置查找可用 PDF: ${doi}`);
+          debug(`委托 Zotero 内置查找可用 PDF (官方 ScienceDirect 翻译器 + OA): ${doi}`);
           const nativeAtt = await nativeFinder.call(Zotero.Attachments, item);
           if (nativeAtt && nativeAtt.attachmentContentType === "application/pdf") {
             debug(`Zotero 内置查找 PDF 成功: ${doi}`);
@@ -1127,7 +1085,13 @@ var InstPDF_Core = (() => {
         }
       }
 
-      return null;
+      return {
+        success: false,
+        item,
+        error: "未获取到完整 Elsevier PDF（API 仅返回预览且 ScienceDirect 网页受限）。建议切换为 XML / XML→MD 模式，或在常规浏览器用 Zotero Connector 保存 PDF。",
+        source: "Elsevier",
+        needsManualDownload: true
+      };
     } finally {
       await InstPDF_Utils.removeFileQuietly(tmpPath);
     }

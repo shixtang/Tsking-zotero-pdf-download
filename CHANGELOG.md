@@ -2,6 +2,13 @@
 
 All notable changes to **Tsking PDF Async Download** are documented in this file.
 
+## [1.1.3] - 2026-12-21
+
+### Fixed
+- **Fixed ScienceDirect `CPE00001` error on Elsevier PDF downloads**: removed direct calls to unsigned `/pdfft?isDTMRedir=true&download=true` URLs (missing dynamic `md5` & `pid` parameters) and delegated non-API Elsevier PDF resolution directly to Zotero's built-in `Zotero.Attachments.addAvailableFile` (which uses Zotero's official `ScienceDirect.js` translator to extract signed `md5` + `pid` PDF URLs and checks OA copies). Also added signed `pdfDownload.urlMetadata` JSON parsing to `parsePdfUrlFromPage`.
+
+---
+
 ## [1.1.2] - 2026-12-21
 
 ### Elsevier Enhancements
