@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Tsking-pdf-download",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Batch download PDFs from institutional databases using DOI (Zotero 7–10)",
   "homepage_url": "https://github.com/shixtang/Tsking-zotero-pdf-download",
   "author": "Institutional PDF Downloader",

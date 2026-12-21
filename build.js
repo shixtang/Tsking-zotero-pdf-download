@@ -43,7 +43,8 @@ if (!fs.existsSync(releasesDir)) {
 }
 const outFile = path.join(releasesDir, `tsking-pdf-download-v${version}.xpi`);
 
-// 2. Collect files and run syntax / XML checks
+// 2. Collect directories and files, and run syntax / XML checks
+const dirsToPack = [];
 const filesToPack = [];
 
 function walk(dirPath, relDir) {
@@ -53,6 +54,9 @@ function walk(dirPath, relDir) {
     const fullPath = path.join(dirPath, entry.name);
     const relPath = relDir ? relDir + '/' + entry.name : entry.name;
     if (entry.isDirectory()) {
+      // Explicit trailing-slash directory entries are required by Zotero 10's
+      // aomStartup.enumerateJARSubtree() when discovering locale/<lang>/*.ftl
+      dirsToPack.push(relPath + '/');
       walk(fullPath, relPath);
     } else {
       filesToPack.push({ fullPath, relDir, relPath });
@@ -110,6 +114,9 @@ if (fs.existsSync(outFile)) {
 }
 
 const zip = new AdmZip();
+for (const dirEntry of dirsToPack) {
+  zip.addFile(dirEntry, Buffer.alloc(0));
+}
 for (const file of filesToPack) {
   zip.addLocalFile(file.fullPath, file.relDir);
 }

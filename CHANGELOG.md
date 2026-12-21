@@ -2,6 +2,15 @@
 
 All notable changes to **Tsking PDF Async Download** are documented in this file.
 
+## [1.1.1] - 2026-12-21
+
+### Fixed
+- **Fixed Zotero startup deadlock (`AppHangB1`)**: removed `await Zotero.initializationPromise` from `bootstrap.js` `startup()` (in Zotero 7–10, `Zotero.init()` awaits `Zotero.Plugins.init()` before resolving `initializationPromise`, so awaiting it inside `startup()` caused a circular deadlock on restart).
+- **Fixed Fluent `.ftl` discovery in Zotero 10**: updated `build.js` to include explicit trailing-slash directory entries (`locale/`, `locale/en-US/`, `locale/zh-CN/`) required by `aomStartup.enumerateJARSubtree()`, and removed duplicate `locale` entries from `aomStartup.registerChrome()`.
+- Aligned `bootstrap.js` with official Zotero 7–10 guidelines: fast exit on `APP_SHUTDOWN` and zero cross-compartment window borrows.
+
+---
+
 ## [1.1.0] - 2026-12-21
 
 ### Zotero 7–10 Compatibility
