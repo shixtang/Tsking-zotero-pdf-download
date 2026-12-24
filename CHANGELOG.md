@@ -2,7 +2,7 @@
 
 All notable changes to **Tsking Research Assistant（科研助手）** are documented in this file.
 
-## [1.6.0] - Unreleased
+## [1.6.0] - 2026-12-24
 
 - Preview and copy a local diagnostic report in Download Center. Only include aggregate counts, queue use and classified errors from the selected task.
 - Enable confirmed submission when built with a feedback URL. The separate Cloudflare Worker verifies a private GitHub repository and rate limits submissions.

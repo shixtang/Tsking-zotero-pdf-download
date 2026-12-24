@@ -2,7 +2,7 @@
 
 [English](#english) | [中文](#中文) | [中文操作手册](操作手册.md) | [项目协作规范](AGENTS.md)
 
-> **v1.6.0 开发版** · 源码包含任务中心、补充材料、AI、[MCP](mcp-server/README.md) 和可选反馈。已发布的安装包功能以 [Releases](https://github.com/shixtang/Tsking-zotero-pdf-download/releases) 为准。
+> **v1.6.0 正式版** · 源码包含任务中心、补充材料、AI、[MCP](mcp-server/README.md) 和可选反馈。已发布的安装包功能以 [Releases](https://github.com/shixtang/Tsking-zotero-pdf-download/releases) 为准。
 >
 > The development branch may include features absent from the latest release.
 
