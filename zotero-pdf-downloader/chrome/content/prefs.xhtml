@@ -1,8 +1,9 @@
 <vbox id="zotero-prefpane-instpdf" xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
-      xmlns:html="http://www.w3.org/1999/xhtml"
-      onpaneload="try{if(typeof InstPDF_PrefsUI!=='undefined'){InstPDF_PrefsUI.init();}}catch(e){}">
+      xmlns:html="http://www.w3.org/1999/xhtml">
 
   <html:div class="instpdf-root">
+
+    <html:div id="instpdf-save-status" class="instpdf-hint" role="status" aria-live="polite">设置自动保存在当前 Zotero 配置中</html:div>
 
     <!-- 下载参数 -->
     <html:div class="instpdf-group">
@@ -10,7 +11,7 @@
 
       <html:div class="instpdf-row">
         <html:label for="instpdf-concurrency">并发数:</html:label>
-        <html:input type="number" id="instpdf-concurrency" min="1" max="5" value="2"/>
+        <html:input type="number" id="instpdf-concurrency" min="1" max="5" value="5"/>
         <html:span class="instpdf-hint">同时下载的文献数量（推荐 1–2，过高易被限流）</html:span>
       </html:div>
 
@@ -37,6 +38,20 @@
           <html:input type="checkbox" id="instpdf-skip-existing" checked="checked"/>
           跳过已有目标附件的条目（PDF / XML / Markdown）
         </html:label>
+      </html:div>
+
+      <html:div class="instpdf-checkbox-row">
+        <html:label>
+          <html:input type="checkbox" id="instpdf-supplementary-enabled"/>
+          同时下载补充材料（SI）
+          <html:span class="instpdf-hint">识别出版社附件和无后缀下载链接，支持 PDF、Office、ZIP、GZ、TXT、CSV、CIF 等。未找到时查询 PMC 公开存档，ACS 论文也会查询 Crossref。</html:span>
+        </html:label>
+      </html:div>
+
+      <html:div class="instpdf-row">
+        <html:label for="instpdf-supplementary-max-mb">单个补充材料大小上限 (MB):</html:label>
+        <html:input type="number" id="instpdf-supplementary-max-mb" min="1" max="200" value="20" disabled="disabled"/>
+        <html:span class="instpdf-hint">严格小于该大小（1–200 MB，默认 20 MB）；开启 SI 后生效</html:span>
       </html:div>
 
       <html:div class="instpdf-checkbox-row">
@@ -76,15 +91,32 @@
         <html:button type="button" id="instpdf-clear-discovered" class="instpdf-btn">清空已学习规则</html:button>
       </html:div>
 
+      <html:div class="instpdf-checkbox-row">
+        <html:label>
+          <html:input type="checkbox" id="instpdf-interactive-viewer" checked="checked"/>
+          遇到验证或机构登录时立即打开 Zotero 窗口。关闭、超时或验证失败后，本批同站不再弹窗。
+        </html:label>
+      </html:div>
+      <html:div class="instpdf-desc instpdf-indent">
+        适用于拥有机构版权但被 Cloudflare / Akamai / AWS WAF 拦截的站点（ACS、RSC、ScienceDirect、Preprints 等）。
+      </html:div>
+
+      <html:div class="instpdf-checkbox-row">
+        <html:label>
+          <html:input type="checkbox" id="instpdf-oa-fallback" checked="checked"/>
+          直连失败或关闭验证窗口后继续查找公开全文（PMC 公开存档 / OpenAlex / Unpaywall / Europe PMC / OpenAIRE / Crossref / Semantic Scholar）
+        </html:label>
+      </html:div>
+
       <html:div class="instpdf-warn">
-        <html:strong>防封禁提示:</html:strong> 并发过高或间隔过短可能导致 IP 被出版商暂时限流。
-        Wiley / ACS / Nature / AAAS / Taylor &amp; Francis 会自动施加 2.5 倍延迟；触发 429/403 后将自动进入指数冷却期。
+        <html:strong>限流保护:</html:strong> 并发过高或间隔过短可能导致 IP 被限流。
+        仅对真正的 HTTP 429 触发按域名独立冷却，单篇 403 验证拦截不会拖累同批其他出版商。
       </html:div>
     </html:div>
 
     <!-- 出版商 API -->
     <html:div class="instpdf-group">
-      <html:div class="instpdf-group-title">Elsevier (10.1016) 专项设置</html:div>
+      <html:div class="instpdf-group-title">Elsevier (10.1016) 与出版商官方 API</html:div>
       <html:div class="instpdf-desc">
         在混合批量下载中，非 Elsevier 文献始终下载 PDF；Elsevier 文献将按下方处理方式执行。
       </html:div>
@@ -109,9 +141,15 @@
         <html:select id="instpdf-elsevier-action">
           <html:option value="xml">下载 XML（view=FULL 全文）</html:option>
           <html:option value="xmlmd">下载 XML → Markdown</html:option>
-          <html:option value="pdf">下载 PDF（机构版权站内自动获取，不跳外部浏览器）</html:option>
+          <html:option value="pdf">下载 PDF（官方 Object EID API → 内置查找 → 可视会话）</html:option>
         </html:select>
         <html:span class="instpdf-hint">仅作用于 DOI 前缀为 10.1016 的文献</html:span>
+      </html:div>
+
+      <html:div class="instpdf-row">
+        <html:label for="instpdf-wiley-tdm-token">Wiley TDM Token:</html:label>
+        <html:input type="password" id="instpdf-wiley-tdm-token" placeholder="可选：Wiley-TDM-Client-Token（10.1002 官方 API 直下）"/>
+        <html:button type="button" id="instpdf-toggle-wiley-tdm-token" class="instpdf-btn">显示</html:button>
       </html:div>
     </html:div>
 
@@ -122,7 +160,7 @@
       <html:div class="instpdf-row">
         <html:label for="instpdf-useragent">User-Agent:</html:label>
         <html:input type="text" id="instpdf-useragent"
-          value="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"/>
+          placeholder="留空自动使用 Zotero 原生纯 Firefox UA（推荐，与 TLS 指纹一致）"/>
       </html:div>
 
       <html:div class="instpdf-checkbox-row">
@@ -150,13 +188,80 @@
       </html:div>
     </html:div>
 
+    <!-- AI 科研助手 -->
+    <html:div class="instpdf-group">
+      <html:div class="instpdf-group-title">AI 科研助手（OpenAI 兼容 API）</html:div>
+      <html:div class="instpdf-desc">
+        配置 OpenAI 兼容的模型服务（OpenAI / DeepSeek / Gemini / Ollama 等），用于文献审计、批量下载与论文发现。
+      </html:div>
+
+      <html:div class="instpdf-row">
+        <html:label for="instpdf-ai-base-url">API Base URL:</html:label>
+        <html:input type="text" id="instpdf-ai-base-url"
+          placeholder="https://api.openai.com/v1 · DeepSeek / Gemini / Ollama 均可"/>
+      </html:div>
+
+      <html:div class="instpdf-row">
+        <html:label for="instpdf-ai-api-key">API Key:</html:label>
+        <html:input type="password" id="instpdf-ai-api-key" placeholder="sk-..."/>
+        <html:button type="button" id="instpdf-toggle-ai-key" class="instpdf-btn">显示</html:button>
+      </html:div>
+
+      <html:div class="instpdf-row">
+        <html:label for="instpdf-ai-model">模型:</html:label>
+        <html:input type="text" id="instpdf-ai-model" placeholder="gpt-4o-mini / deepseek-chat / gemini-2.5-flash"/>
+      </html:div>
+
+      <html:div class="instpdf-checkbox-row">
+        <html:label>
+          <html:input type="checkbox" id="instpdf-ai-confirm-writes" checked="checked"/>
+          写入操作（批量下载 / 修改条目 / 导入文献）前需人工确认
+        </html:label>
+      </html:div>
+
+      <html:div class="instpdf-inline-actions">
+        <html:button type="button" id="instpdf-ai-test-btn" class="instpdf-btn">测试 AI 连接</html:button>
+        <html:button type="button" id="instpdf-open-ai-panel-btn" class="instpdf-btn">打开 AI 面板</html:button>
+        <html:span id="instpdf-ai-test-status" class="instpdf-badge">未测试</html:span>
+      </html:div>
+    </html:div>
+
+    <!-- 本地 API & MCP 桥接 -->
+    <html:div class="instpdf-group">
+      <html:div class="instpdf-group-title">本地 API &amp; MCP 桥接（供外部 AI 工具调用）</html:div>
+      <html:div class="instpdf-desc">
+        在 Zotero 本地开启 HTTP API（http://127.0.0.1:23119/instpdf），供 Claude / Cursor 等外部 AI 通过 MCP 调用。
+      </html:div>
+
+      <html:div class="instpdf-checkbox-row">
+        <html:label>
+          <html:input type="checkbox" id="instpdf-local-api-enabled" checked="checked"/>
+          启用 Zotero 本地 API（127.0.0.1:23119/instpdf）
+        </html:label>
+      </html:div>
+
+      <html:div class="instpdf-row">
+        <html:label for="instpdf-local-api-token">访问令牌:</html:label>
+        <html:input type="password" id="instpdf-local-api-token" placeholder="自动生成 / 可自定义"/>
+        <html:button type="button" id="instpdf-toggle-local-token" class="instpdf-btn">显示</html:button>
+        <html:button type="button" id="instpdf-copy-local-token" class="instpdf-btn">复制</html:button>
+        <html:button type="button" id="instpdf-regen-local-token" class="instpdf-btn">重新生成</html:button>
+      </html:div>
+
+      <html:div class="instpdf-inline-actions">
+        <html:button type="button" id="instpdf-copy-mcp-config" class="instpdf-btn">复制 MCP 配置</html:button>
+        <html:span id="instpdf-local-api-status" class="instpdf-badge">…</html:span>
+      </html:div>
+    </html:div>
+
     <!-- 支持的出版商 -->
     <html:div class="instpdf-group">
       <html:div class="instpdf-group-title">支持的出版商与兼容性</html:div>
       <html:div class="instpdf-desc">
-        内置支持: Springer (10.1007), BMC (10.1186), Wiley (10.1002), Nature (10.1038),
-        ACS (10.1021), AAAS/Science (10.1126), RSC (10.1039), Elsevier (10.1016),
-        Taylor &amp; Francis (10.1080), BKCS (10.5012), PNAS (10.1073), IOP (10.1088) 及未知 DOI 通用解析。
+        内置支持: Springer (10.1007), BMC (10.1186), Wiley (10.1002 + TDM API), Nature (10.1038),
+        ACS (10.1021), AAAS/Science (10.1126), RSC (10.1039), Elsevier (10.1016 Object EID / XML / MD),
+        Taylor &amp; Francis (10.1080), BKCS (10.5012), PNAS (10.1073), IOP (10.1088), PLOS (10.1371),
+        arXiv (10.48550) 及未知 DOI 通用解析 / OA 兜底 / Zotero 可视会话复用。
       </html:div>
       <html:div class="instpdf-desc">
         兼容范围: Zotero 7 – 10（自动适配 MenuManager / Fluent 本地化、异步 IOUtils 与深色模式）。

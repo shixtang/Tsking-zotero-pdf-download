@@ -1,4 +1,4 @@
-# Institutional PDF Downloader for Zotero
+# Tsking Research Assistant（科研助手）
 
 Zotero 插件：利用机构 IP/VPN 环境，通过 DOI 在正版数据库中批量异步下载 PDF。
 
@@ -16,7 +16,7 @@ Zotero 插件：利用机构 IP/VPN 环境，通过 DOI 在正版数据库中批
 
 ## 安装
 
-1. 将整个目录打包为 `.zip`，重命名为 `.xpi`
+1. 按[仓库构建说明](../README.md)生成 XPI，或下载发布版安装包
 2. Zotero → Tools → Plugins → 齿轮图标 → Install Plugin From File
 3. 重启 Zotero
 
@@ -28,8 +28,8 @@ Zotero 插件：利用机构 IP/VPN 环境，通过 DOI 在正版数据库中批
 
 Zotero → Edit → Preferences → PDF Downloader：
 
-- **并发数**：同时下载的文献数量（1-10，默认 3）
-- **请求间隔**：两次请求之间的延迟（ms，默认 500）
+- **并发数**：同时下载的文献数量（1-5，默认 5）
+- **请求间隔**：两次请求之间的延迟（ms，默认 1500）
 - **超时**：单条下载超时时间（ms，默认 30000）
 - **重试次数**：失败后的重试次数（默认 1）
 - **跳过已有PDF**：自动跳过已附 PDF 的条目

@@ -56,6 +56,17 @@ async function startup({ id, version, resourceURI, rootURI = resourceURI?.spec }
   pluginRootURI = rootURI || "";
   initializedWindows = new WeakSet();
 
+  // Flush cached JAR reader on in-place upgrades (same XPI path) so Gecko never mixes old/new resources
+  try {
+    if (pluginRootURI.startsWith("jar:")) {
+      const xpiFile = Services.io
+        .newURI(pluginRootURI)
+        .QueryInterface(Components.interfaces.nsIJARURI)
+        .JARFile.QueryInterface(Components.interfaces.nsIFileURL).file;
+      Services.obs.notifyObservers(xpiFile, "flush-cache-entry");
+    }
+  } catch (e) {}
+
   // Register chrome content package (Zotero 7–10 auto-registers root locale/*.ftl via registerLocales)
   try {
     const aomStartup = Components.classes["@mozilla.org/addons/addon-manager-startup;1"]
@@ -85,6 +96,9 @@ async function startup({ id, version, resourceURI, rootURI = resourceURI?.spec }
     URL: typeof URL !== "undefined" ? URL : undefined,
     setTimeout: typeof setTimeout !== "undefined" ? setTimeout : undefined,
     clearTimeout: typeof clearTimeout !== "undefined" ? clearTimeout : undefined,
+    fetch: typeof fetch !== "undefined" ? fetch : undefined,
+    crypto: typeof crypto !== "undefined" ? crypto : undefined,
+    AbortController: typeof AbortController !== "undefined" ? AbortController : undefined,
     INSTPDF_ROOT_URI: pluginRootURI,
     INSTPDF_PLUGIN_ID: pluginID,
     INSTPDF_VERSION: version
@@ -95,16 +109,26 @@ async function startup({ id, version, resourceURI, rootURI = resourceURI?.spec }
     "scripts/core/utils",
     "scripts/core/prefs-manager",
     "scripts/core/xml-to-md",
+    "scripts/core/supplementary",
     "scripts/core/institutional-pdf",
+    "scripts/core/library-ops",
+    "scripts/core/job-manager",
+    "scripts/core/ai-agent",
+    "scripts/core/local-api",
     "scripts/core/menu"
   ];
 
   for (const name of scripts) {
     try {
-      Services.scriptloader.loadSubScript(
-        pluginRootURI + "chrome/content/" + name + ".js",
-        pluginScope
-      );
+      const scriptURI = pluginRootURI + "chrome/content/" + name + ".js";
+      if (typeof Services.scriptloader.loadSubScriptWithOptions === "function") {
+        Services.scriptloader.loadSubScriptWithOptions(scriptURI, {
+          target: pluginScope,
+          ignoreCache: true
+        });
+      } else {
+        Services.scriptloader.loadSubScript(scriptURI, pluginScope);
+      }
     } catch (e) {
       log("Load error: " + name + " - " + e);
     }
@@ -118,25 +142,28 @@ async function startup({ id, version, resourceURI, rootURI = resourceURI?.spec }
     Utils: pluginScope.InstPDF_Utils,
     Prefs: pluginScope.InstPDF_Prefs,
     XmlToMd: pluginScope.InstPDF_XmlToMd,
+    Supplementary: pluginScope.InstPDF_Supplementary,
     Core: pluginScope.InstPDF_Core,
-    Menu: pluginScope.InstPDF_Menu
+    LibraryOps: pluginScope.InstPDF_LibraryOps,
+    JobManager: pluginScope.InstPDF_JobManager,
+    AIAgent: pluginScope.InstPDF_AIAgent,
+    LocalAPI: pluginScope.InstPDF_LocalAPI,
+    Menu: pluginScope.InstPDF_Menu,
+    openAIPanel: function(context) {
+      if (pluginScope.InstPDF_Menu && typeof pluginScope.InstPDF_Menu.openAIPanel === "function") {
+        return pluginScope.InstPDF_Menu.openAIPanel(context);
+      }
+      return null;
+    },
+    openDownloadCenter: function(context) {
+      if (pluginScope.InstPDF_Menu && typeof pluginScope.InstPDF_Menu.openDownloadCenter === "function") {
+        return pluginScope.InstPDF_Menu.openDownloadCenter(context);
+      }
+      return null;
+    }
   };
 
-  // Register preferences pane (Zotero 7–10)
-  try {
-    prefPaneID = await Zotero.PreferencePanes.register({
-      id: "zotero-prefpane-instpdf",
-      pluginID,
-      label: "Tsking PDF Async Download",
-      image: pluginRootURI + "chrome/content/icons/icon.png",
-      src: pluginRootURI + "chrome/content/prefs.xhtml",
-      scripts: [pluginRootURI + "chrome/content/prefs-ui.js"],
-      stylesheets: [pluginRootURI + "chrome/content/prefs.css"]
-    });
-  } catch (e) {
-    log("Prefs pane registration error: " + e);
-  }
-
+  // Select the menu backend before the first asynchronous startup step.
   // Register global MenuManager menus on Zotero 8–10 (no-op on Zotero 7)
   try {
     if (pluginScope.InstPDF_Menu) {
@@ -144,6 +171,39 @@ async function startup({ id, version, resourceURI, rootURI = resourceURI?.spec }
     }
   } catch (e) {
     log("Menu initGlobal error: " + e);
+  }
+
+  // Load persisted download tasks (manual resume only; never auto-run or await initializationPromise)
+  try {
+    if (pluginScope.InstPDF_JobManager && typeof pluginScope.InstPDF_JobManager.init === "function") {
+      await pluginScope.InstPDF_JobManager.init();
+    }
+  } catch (e) {
+    log("JobManager init error: " + e);
+  }
+
+  // Initialize Local Control API / MCP bridge (synchronous registration; never await Zotero.initializationPromise!)
+  try {
+    if (pluginScope.InstPDF_LocalAPI && typeof pluginScope.InstPDF_LocalAPI.init === "function") {
+      pluginScope.InstPDF_LocalAPI.init();
+    }
+  } catch (e) {
+    log("LocalAPI init error: " + e);
+  }
+
+  // Register preferences pane (Zotero 7–10)
+  try {
+    prefPaneID = await Zotero.PreferencePanes.register({
+      id: "zotero-prefpane-instpdf",
+      pluginID,
+      label: "Tsking Research Assistant（科研助手）",
+      image: pluginRootURI + "chrome/content/icons/icon.png",
+      src: pluginRootURI + "chrome/content/prefs.xhtml",
+      scripts: [pluginRootURI + "chrome/content/prefs-ui.js"],
+      stylesheets: [pluginRootURI + "chrome/content/prefs.css"]
+    });
+  } catch (e) {
+    log("Prefs pane registration error: " + e);
   }
 
   // Attach to any already-open main windows (e.g., runtime install/enable; idempotent with onMainWindowLoad)
@@ -190,13 +250,49 @@ function onMainWindowUnload({ window }) {
   }
 }
 
-function shutdown(data, reason) {
-  // Fast exit during application shutdown (matches official Zotero 7–10 plugin guidelines)
-  if (typeof APP_SHUTDOWN !== "undefined" && reason === APP_SHUTDOWN) {
-    return;
-  }
-
+async function shutdown(data, reason) {
   log("Shutting down");
+
+  // Persist active jobs as paused for manual resume, and block in-flight completions
+  // from overwriting the shutdown snapshot. (Never marks running jobs completed/cancelled.)
+  try {
+    if (pluginScope && pluginScope.InstPDF_JobManager) {
+      if (typeof pluginScope.InstPDF_JobManager.shutdown === "function") {
+        await pluginScope.InstPDF_JobManager.shutdown();
+      } else if (typeof pluginScope.InstPDF_JobManager.abortAll === "function") {
+        pluginScope.InstPDF_JobManager.abortAll();
+      }
+    }
+  } catch (e) { log("JobManager shutdown error: " + e); }
+  if (typeof APP_SHUTDOWN !== "undefined" && reason === APP_SHUTDOWN) return;
+
+  // Close any active interactive viewer windows opened by this plugin
+  try {
+    if (pluginScope && pluginScope.InstPDF_Core && typeof pluginScope.InstPDF_Core.abortActiveViewers === "function") {
+      pluginScope.InstPDF_Core.abortActiveViewers();
+    }
+  } catch (e) {}
+
+  // Tear down Local Control API / MCP bridge
+  try {
+    if (pluginScope && pluginScope.InstPDF_LocalAPI && typeof pluginScope.InstPDF_LocalAPI.destroy === "function") {
+      pluginScope.InstPDF_LocalAPI.destroy();
+    }
+  } catch (e) {}
+
+  // Close the AI assistant panel window if open
+  try {
+    if (pluginScope && pluginScope.InstPDF_Menu && typeof pluginScope.InstPDF_Menu.closeAIPanel === "function") {
+      pluginScope.InstPDF_Menu.closeAIPanel();
+    }
+  } catch (e) {}
+
+  // Close the download task center window if open (downloads continue independently)
+  try {
+    if (pluginScope && pluginScope.InstPDF_Menu && typeof pluginScope.InstPDF_Menu.closeDownloadCenter === "function") {
+      pluginScope.InstPDF_Menu.closeDownloadCenter();
+    }
+  } catch (e) {}
 
   // Unregister global MenuManager items & clean fallback menus in all windows
   try {

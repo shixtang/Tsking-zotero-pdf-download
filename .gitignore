@@ -3,9 +3,13 @@
 
 # Dependencies
 node_modules/
+feedback-worker/.wrangler/
+feedback-worker/.dev.vars*
+feedback-worker/.env*
 
 # Local test files
 test-*.js
+test/*.ris
 
 # Python reference scripts
 xml_md_parser*.py
@@ -15,4 +19,3 @@ extracted/
 
 # Misc
 search.json
-package-lock.json

@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>下载任务中心 — Tsking Research Assistant（科研助手）</title>
+  <link rel="stylesheet" type="text/css" href="chrome://instpdf/content/download-center.css" />
+</head>
+<body>
+  <div id="app" class="dc-app">
+    <header class="dc-topbar">
+      <div class="dc-brand">
+        <span class="dc-brand-icon">📥</span>
+        <div>
+          <div class="dc-title">下载任务中心</div>
+          <div class="dc-subtitle">集合 / 条目 / AI / MCP 下载任务统一管理</div>
+        </div>
+      </div>
+      <div class="dc-top-actions">
+        <button type="button" id="fb-open" class="dc-btn dc-btn-ghost">反馈问题</button>
+        <button type="button" id="btn-clear-finished" class="dc-btn dc-btn-ghost">清除结束记录</button>
+        <button type="button" id="btn-mini" class="dc-btn dc-btn-ghost">迷你窗口</button>
+        <button type="button" id="btn-close" class="dc-btn dc-btn-ghost">关闭</button>
+      </div>
+    </header>
+
+    <div id="center-notice" class="dc-notice dc-hidden" role="status"></div>
+
+    <div id="full-view" class="dc-layout">
+      <aside class="dc-sidebar" aria-label="任务列表">
+        <div class="dc-sidebar-head">
+          <span>任务列表</span>
+          <span id="task-count" class="dc-muted">0</span>
+        </div>
+        <div id="task-list" class="dc-task-list"></div>
+      </aside>
+
+      <main class="dc-main">
+        <div id="empty-state" class="dc-empty">
+          <div class="dc-empty-icon">📭</div>
+          <div class="dc-empty-title">暂无下载任务</div>
+          <div class="dc-empty-desc">在 Zotero 中右键集合或文献条目开始下载，或通过 AI 助手 / MCP 创建任务。</div>
+        </div>
+
+        <div id="job-view" class="dc-job-view dc-hidden">
+          <section class="dc-job-header">
+            <div class="dc-job-title-wrap">
+              <h1 id="job-label" class="dc-job-label"></h1>
+              <div id="job-status-line" class="dc-job-status-line"></div>
+            </div>
+            <div id="job-actions" class="dc-actions">
+              <button type="button" id="btn-pause" class="dc-btn">暂停</button>
+              <button type="button" id="btn-resume" class="dc-btn dc-btn-primary">继续</button>
+              <button type="button" id="btn-cancel" class="dc-btn dc-btn-danger">取消</button>
+              <button type="button" id="btn-retry-failed" class="dc-btn">只重试失败</button>
+              <button type="button" id="btn-skip-pending" class="dc-btn">跳过待处理项</button>
+            </div>
+          </section>
+
+          <section class="dc-card dc-progress-card">
+            <div class="dc-progress-head">
+              <span>总进度</span>
+              <span id="progress-percent" class="dc-progress-percent">0%</span>
+            </div>
+            <div class="dc-progress-track">
+              <div id="progress-fill" class="dc-progress-fill"></div>
+            </div>
+            <div class="dc-stats">
+              <button type="button" data-filter="success" aria-controls="items-list" aria-pressed="false" title="查看成功文献，再次点击显示全部" class="dc-stat dc-stat-success"><span>成功</span><strong id="stat-success">0</strong></button>
+              <button type="button" data-filter="needs_verification" aria-controls="items-list" aria-pressed="false" title="查看待验证文献，再次点击显示全部" class="dc-stat dc-stat-verify"><span>待验证</span><strong id="stat-needs-verification">0</strong></button>
+              <button type="button" data-filter="failed" aria-controls="items-list" aria-pressed="false" title="查看失败文献，再次点击显示全部" class="dc-stat dc-stat-failed"><span>失败</span><strong id="stat-failed">0</strong></button>
+              <button type="button" data-filter="skipped" aria-controls="items-list" aria-pressed="false" title="查看跳过文献，再次点击显示全部" class="dc-stat dc-stat-skipped"><span>跳过</span><strong id="stat-skipped">0</strong></button>
+              <button type="button" data-filter="pending" aria-controls="items-list" aria-pressed="false" title="查看剩余文献，再次点击显示全部" class="dc-stat dc-stat-pending"><span>剩余</span><strong id="stat-pending">0</strong></button>
+            </div>
+            <div id="lane-usage" class="dc-summary dc-hidden" title="各队列正在处理的文献数 / 并发上限，排队中的文献不计入"></div>
+            <div id="job-summary" class="dc-summary"></div>
+          </section>
+
+          <section id="verification-section" class="dc-card dc-hidden">
+            <div class="dc-section-head">
+              <h2>按站验证</h2>
+              <span class="dc-muted">一次人工验证后自动复用同域会话续传</span>
+            </div>
+            <div id="verification-groups" class="dc-verify-list"></div>
+          </section>
+
+          <section class="dc-card dc-items-card">
+            <div class="dc-items-toolbar">
+              <div class="dc-section-head">
+                <h2>逐篇明细</h2>
+                <span id="items-count" aria-live="polite" class="dc-muted">0 / 0</span>
+              </div>
+              <div class="dc-filters">
+                <select id="filter-status" class="dc-select" aria-label="按状态筛选">
+                  <option value="all">全部状态</option>
+                  <option value="success">成功</option>
+                  <option value="needs_verification">待验证</option>
+                  <option value="failed">失败</option>
+                  <option value="skipped">跳过</option>
+                  <option value="pending">剩余 / 待处理</option>
+                </select>
+                <input id="filter-search" class="dc-input" type="search" placeholder="筛选标题、出版商、失败原因..." />
+              </div>
+            </div>
+            <div id="items-list" class="dc-items-list"></div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <div id="mini-view" class="dc-mini dc-hidden">
+      <div id="mini-drag" class="dc-mini-header" title="按住拖动迷你窗口">
+        <span class="dc-mini-grip">⋮⋮</span>
+        <span class="dc-mini-title">下载任务中心</span>
+        <span class="dc-mini-header-actions">
+          <button type="button" id="btn-mini-expand" class="dc-mini-btn">完整视图</button>
+          <button type="button" id="btn-mini-close" class="dc-mini-btn">关闭</button>
+        </span>
+      </div>
+      <div class="dc-mini-body">
+        <div id="mini-job-label" class="dc-mini-job-label">暂无任务</div>
+        <div class="dc-progress-track dc-mini-track">
+          <div id="mini-progress-fill" class="dc-progress-fill"></div>
+        </div>
+        <div id="mini-stats" class="dc-mini-stats"></div>
+        <div class="dc-mini-actions">
+          <button type="button" id="mini-btn-pause" class="dc-btn dc-btn-sm">暂停</button>
+          <button type="button" id="mini-btn-resume" class="dc-btn dc-btn-sm dc-btn-primary">继续</button>
+          <button type="button" id="mini-btn-cancel" class="dc-btn dc-btn-sm dc-btn-danger">取消</button>
+          <span id="mini-status" class="dc-mini-status"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <dialog id="fb-dialog" aria-labelledby="fb-title">
+    <h2 id="fb-title">反馈问题或建议</h2>
+    <label for="fb-description">你做了什么？实际结果和预期有什么不同？</label>
+    <textarea id="fb-description" rows="4" maxlength="1200" placeholder="例如：下载 50 篇，进度停在 39 篇，等待了约 3 分钟。"></textarea>
+    <label><input type="checkbox" id="fb-include" /> 附带当前任务统计和错误分类</label>
+    <p><label for="fb-preview">即将分享的报告</label></p>
+    <textarea id="fb-preview" rows="9" readonly="readonly"></textarea>
+    <p>确认后通过 Cloudflare 发送至开发者的私有 GitHub 仓库。请检查描述，删除个人信息、密钥和未公开的研究内容。</p>
+    <p id="fb-status" role="status"></p>
+    <div class="dc-top-actions">
+      <button type="button" class="dc-btn" id="fb-close">关闭</button>
+      <button type="button" class="dc-btn" id="fb-copy">复制报告</button>
+      <button type="button" class="dc-btn dc-btn-primary" id="fb-send" disabled="disabled">确认提交</button>
+    </div>
+  </dialog>
+  <script src="chrome://instpdf/content/scripts/core/feedback.js"></script>
+  <script src="chrome://instpdf/content/download-center.js"></script>
+</body>
+</html>

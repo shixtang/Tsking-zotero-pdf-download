@@ -1,6 +1,10 @@
-# Tsking PDF Async Download
+# Tsking Research Assistant（科研助手）
 
-[English](#english) | [中文](#中文)
+[English](#english) | [中文](#中文) | [中文操作手册](操作手册.md) | [项目协作规范](AGENTS.md)
+
+> **v1.6.0 开发版** · 源码包含任务中心、补充材料、AI、[MCP](mcp-server/README.md) 和可选反馈。已发布的安装包功能以 [Releases](https://github.com/shixtang/Tsking-zotero-pdf-download/releases) 为准。
+>
+> The development branch may include features absent from the latest release.
 
 ---
 
@@ -42,7 +46,7 @@ A **Zotero 7 – 10** plugin for batch-downloading PDFs from institutional datab
 
 ### Installation
 
-1. Download the latest `tsking-pdf-download-v*.xpi` from [Releases](../../releases)
+1. Download the XPI attached to the latest [release](https://github.com/shixtang/Tsking-zotero-pdf-download/releases)
 2. In Zotero 7–10: **Tools → Plugins → Install Plugin From File**
 3. Select the downloaded `.xpi` (supports restartless activation)
 
@@ -54,11 +58,11 @@ A **Zotero 7 – 10** plugin for batch-downloading PDFs from institutional datab
 
 ### Settings
 
-Open **Edit → Settings / Preferences → Tsking PDF Async Download** to configure:
+Open **Edit → Settings / Preferences → Tsking Research Assistant（科研助手）** to configure:
 
 | Setting | Description | Default |
 |---------|-------------|---------|
-| Concurrency | Simultaneous downloads (1–5) | 2 |
+| Concurrency | Simultaneous downloads (1–5) | 5 |
 | Request delay | Base delay between requests (ms) | 1500 |
 | Timeout | Network request timeout (ms) | 30000 |
 | Retry | Retry attempts per item (0–5) | 1 |
@@ -71,20 +75,24 @@ Open **Edit → Settings / Preferences → Tsking PDF Async Download** to config
 | Elsevier InstToken | Optional `X-ELS-Insttoken` for off-campus entitled full-text XML access | — |
 | Elsevier action | `xml` (`view=FULL`), `xmlmd`, or `pdf` (in-Zotero full PDF via ScienceDirect, no external browser hijack) | `xml` |
 | Output directory | External save location with native Browse button (optional) | — |
-| User-Agent | Custom User-Agent string | Chrome 131 |
+| User-Agent | Custom User-Agent string | Automatic |
 | Debug | Enable debug logging | — |
 
 ### Building
 
+From the repository root with Node.js 18+ and npm, run the following commands. The build regenerates `update.json`. Keep the published manifest unchanged until the corresponding XPI is available.
+
 ```bash
+npm ci
+npm test
 npm run build
 ```
 
-This validates `manifest.json`, checks all JS/XHTML files, and packages `zotero-pdf-downloader/` into `releases/tsking-pdf-download-v{version}.xpi`. See [CHANGELOG.md](CHANGELOG.md) for release history.
+This validates `manifest.json`, checks all JS/XHTML files, and packages `zotero-pdf-downloader/` into `releases/tsking-research-assistant-v{version}.xpi`. See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ### API Key
 
-The Elsevier XML / API PDF feature requires an API key from [Elsevier Developers](https://dev.elsevier.com/). The key is stored locally in Zotero preferences and is **never uploaded anywhere**.
+The Elsevier XML / API PDF feature requires an API key from [Elsevier Developers](https://dev.elsevier.com/). The key is stored in Zotero preferences and sent to Elsevier for API requests. Searches and downloads contact external providers. AI conversations may send relevant metadata to your configured model. Feedback is optional and requires confirmation. Local builds default to copy-only feedback.
 
 ---
 
@@ -113,25 +121,35 @@ The Elsevier XML / API PDF feature requires an API key from [Elsevier Developers
 
 ### 构建打包
 
+在仓库根目录使用 Node.js 18+ 和 npm。构建会重写 `update.json`，对应 XPI 上线前请保留原更新清单。默认构建仅支持复制报告，在线提交见[反馈服务说明](feedback-worker/README.md)。
+
 ```bash
+npm ci
+npm test
 npm run build
 ```
 
-脚本会自动校验 `manifest.json`、检查全部 JS 语法与 `prefs.xhtml` 格式，并生成归档安装包 `releases/tsking-pdf-download-v{version}.xpi`。完整版本更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+脚本会自动校验 `manifest.json`、检查全部 JS 语法与 `prefs.xhtml` 格式，并生成归档安装包 `releases/tsking-research-assistant-v{version}.xpi`。完整版本更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ### 注意事项
 
-1. **必须在机构网络环境下使用**，插件本身不提供绕过付费墙的功能
-2. **并发过高会导致 IP 被暂时封禁**，建议保持默认设置（并发 1–2，间隔 ≥1500ms）
+1. 公开全文可直接获取。订阅内容需要有效机构权限，插件不提供绕过付费墙的功能
+2. 默认并发 5，间隔 1500 ms。频繁受限时可将并发降至 1–2
 3. Wiley / ACS / Nature / AAAS / Taylor & Francis 会自动施加 2.5 倍基础延迟；触发 429/403 后自动进入指数冷却期
 
 ### 隐私声明
 
-- 插件不会上传任何个人数据
-- Elsevier API Key 仅保存在本地 Zotero 配置中
+- 检索和下载会向相应服务发送 DOI 等请求信息。密钥保存在本地 Zotero 配置中，调用对应服务时用于鉴权。
+- 使用外部模型时，对话和相关文献信息可能发给所选服务。反馈经用户确认后通过 Cloudflare 提交到私有 GitHub 仓库。请先检查预览。
+
+### 参与贡献 / Contributing
+
+提交 PR 时附上复现步骤、预期行为和 `npm test` 结果。使用模拟数据，勿附带文库、个人配置或令牌。
+
+Include reproduction steps, expected behavior and test results in pull requests. See [SECURITY.md](SECURITY.md) for private reports.
 
 ---
 
 ## License
 
-MIT
+[MIT](LICENSE)
